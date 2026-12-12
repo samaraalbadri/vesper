@@ -202,12 +202,21 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
  }else if(id==6){
    // Eroded joints, raised terraces and small deposits of cooled lava.
    float3 layer=p+float3(.31,.2,.29)*fb(p*.57,4);
+   layer+=.19*float3(fb(p*3.14,4),fb(p*3.74+9.,4),fb(p*4.3+6.,3));
    float fracture=edge(layer*float3(.97,.74,.97));
    float bedding=fb(layer*float3(.94,5.4,1.13),4);
-   float recess=exp(-fracture*25.);
+   float recess=exp(-fracture*32.)*smoothstep(.29,.64,noise(p*1.64));
    float slab=smoothstep(.26,.72,bedding+.14*a);
    float worn=.44+.63*noise(layer*8.2)+.18*b;
    m.albedo=mix(float3(.019,.013,.026),float3(.159,.126,.14),slab)*worn*(1.-.81*recess);
+   float chipped=fb(p*5.3+3.2,4);
+   float grit=fb(p*17.9,3);
+   float joint=edge(layer*2.51+chipped*.12);
+   float stria=noise(layer*float3(2.4,22.6,2.9));
+   float cleft=exp(-joint*38.)*smoothstep(.26,.58,chipped);
+   m.albedo*=mix(.34,1.27,smoothstep(.21,.73,chipped*.54+grit*.34+stria*.21))*(1.-cleft*.75);
+   bump+=float3(grit-.48,stria-.48,chipped-.48)*(.42+cleft);
+   m.albedo*=.47+.77*smoothstep(.22,.77,noise(p*11.+chipped)+.33*(grit-.51));
    m.rough=.58+.29*bedding-.22*exp(-abs(p.y)*4.);
    bump*=.69+1.41*recess;
    bump.y+=.31*(bedding-.48);
@@ -313,9 +322,38 @@ float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material
  n=smoothN;
  mat.albedo*=1-.49*soaked-.22*wet;
  mat.rough=mix(mat.rough,.176+.074*fine,wet);
- return (rock?.29:1.)*float3(1.67,.347,.05)*(lip*.48+ridge*(.009+.028*fine))+float3(.32,.067,.019)*run;
+ return (rock?.29:1.)*float3(1.67,.347,.05)*(lip*(.14+.27*streak)+ridge*(.009+.028*fine))+float3(.32,.067,.019)*run;
 }
 
+
+// Vesicles, thin cooling seams and weathered ridges become visible only at
+// close range. Work in metres, then fade subpixel terms into roughness.
+float reliefStone(float3 p){
+ float3 q=p*float3(2.24,3.13,2.86);
+ float ash=fb(q*3.42,4);
+ float fissure=edge(q+float3(.9,.61,.23)*ash);
+ float veins=exp(-23.*fissure)*smoothstep(.31,.64,ash);
+ float flake=abs(noise(q*8.3)-.51);
+ float pit=smoothstep(.69,.9,noise(q*16.5));
+ return .51*ash+.26*flake-.29*veins-.17*pit+.105*noise(q*31.4);
+}
+void detailStone(float3 p,float distanceToEye,thread float3& n,thread Material& m){
+ float amount=1.-smoothstep(5.,10.,distanceToEye);
+ if(amount<.001)return;
+ float3 tangent=normalize(cross(n,abs(n.y)>.94?float3(1.,0.,0.):float3(0.,1.,0.)));
+ float3 across=cross(n,tangent);
+ float width=.0032+.00055*distanceToEye;
+ float3 du=tangent*width,dv=across*width;
+ float h=reliefStone(p);
+ float3 gradient=tangent*(reliefStone(p+du)-reliefStone(p-du))
+              +across*(reliefStone(p+dv)-reliefStone(p-dv));
+ n=normalize(n-amount*gradient*.012/width);
+ float cavities=1.-smoothstep(.11,.34,h);
+ float grain=noise(p*114.);
+ m.rough=mix(m.rough,clamp(.61+.24*cavities+.17*grain,.3f,.96f),amount);
+ m.albedo*=mix(1.,(.37+1.18*smoothstep(.11,.51,h))*(.54+.73*grain),amount);
+ m.emission*=1.-.64*amount*cavities;
+}
 float3 fresnel(float3 f0,float c){return f0+(1-f0)*powr(saturate(1-c),5.f);}
 float smith(float c,float a2){return 2*c/(c+sqrt(a2+(1-a2)*c*c)+.00001);}
 float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* verts,device const uint* idx,thread uint& rng,thread float& depth,float clock,bool quick,device const Vertex* sea,uint side){
@@ -355,6 +393,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    if(id<5&&a.n.w==0){uv.xz=turn(p.xz,-yaw(clock));uv.y-=lift(clock);}
    float3 smoothNormal=n;
    auto mat=material(id,uv,n,bounce==0,clock);
+   if(!bounce&&id==6&&length(p.xz)>19.)detailStone(uv,q.distance,n,mat);
    if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat);
    float wet=0;
    if(!bounce&&(id==0||id==2||id==6)&&p.y<.73)

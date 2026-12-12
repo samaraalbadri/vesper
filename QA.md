@@ -1,8 +1,14 @@
 # Vesper verification
 
-## Waterline version
+## Release review
 
-Two independent Dream Loop reviewers scored the latest wetness pass **8.4 and 8.1 out of 10**. The lower score, **8.1**, is recorded for this build. Reviewers evaluated the rendered scene against the approved Vesper composition. The Pinterest artwork was inspiration only.
+Two independent Dream Loop reviewers scored the refined release **8.6 and 8.3 out of 10**. The conservative score is **8.3**. Both saw a solid shoreline with the water rising around the rocks. The nearest boulder retains one angular edge at low water and thin gold edges can show stair-stepping. Reviewers saw the crown, bead strings and ruby prongs connected in the sampled views. Their visual review used stills, including the front, sides, rear, overhead, close-ups, phone framing and several points in the animation.
+
+The earlier wedge-like outcrops were replaced by 414 closed basalt columns. Both mesh resolutions put the lowest point of every column at least 1.13 metres below a conservative wave trough. On the WebGL page, R frames a section of shoreline to inspect its pores, fractures and damp patches. High-frequency surface relief fades with distance.
+
+## Earlier waterline version
+
+Two independent Dream Loop reviewers scored the earlier wetness pass **8.4 and 8.1 out of 10**. The lower score, **8.1**, is recorded for that build. Reviewers evaluated the rendered scene against the approved Vesper composition. The Pinterest artwork was inspiration only.
 
 Both saw the dark, reflective strip on exposed stone. In wide views the orange reflection is stronger than the wet trail and can suggest a slight gap over a dark trough. Neither reviewer observed an actual opening. Fine gold edges can show aliasing or speckle in live close-ups, and the hottest fire loses some detail.
 
@@ -28,7 +34,7 @@ node motion-check.mjs
 
 The local 1200 × 800 Chrome test with audio ran for 16.9 seconds after startup. It crossed the 16-second wrap at 27.4 frame responses per second with a 68 ms maximum interval. The three 48 kHz layers started at the same Web Audio time and offset. The test checked their lifetimes on pause, mute, resume and return from mesh inspection. No console errors occurred. Timing depends on system load.
 
-The local film gained a 16-second stereo AAC track at −21.3 LUFS integrated with a −2.2 dB true peak. A SHA-256 comparison verified that the original H.264 stream was unchanged when adding audio. The public page uses a smaller encode of those 384 frames. The earlier visual scores cover the sculpture render only.
+The local film gained a 16-second stereo AAC track at −21.3 LUFS integrated with a −2.2 dB true peak. A SHA-256 comparison verified that the original H.264 stream was unchanged when adding audio. The public page now generates every frame with WebGL and loads no movie. The earlier visual scores cover the sculpture render only.
 
 ## Refined crown and outcrops
 

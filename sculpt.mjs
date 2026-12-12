@@ -243,15 +243,24 @@ export function sculpt(preview=false){
    for(let k=0;k<9;k++){
      const x=d*sin(a)+(random()-.5)*7,z=d*cos(a)+(random()-.5)*7
      const r=.51+random()*2.3,l=h*(.24+random()*.76),sl=.48-random()*.84
-     surface(6,preview?13:26,preview?14:35,(u,t)=>{
-       let b=tau*u
-       // Layered basalt ledges. Sharp shoulders and tilted fracture planes
-       // break up the outline without placing separate chips above the sea.
-       const seams=t*6.2+.57*sin(2*b+x)+.17*sin(5*b+z)
-       const bench=.067*sin(seams*tau)-.072*exp(-sq(9*sin(seams*PI)))
-       const ridge=.078*cos(5*b+x)+.058*sin(9*b+t*2)
-       let rd=r*(1-.38*t+bench+ridge+.29*noise(x+sin(b),z+cos(b),t*3)+.15*noise(3*sin(b),3*cos(b),t*9))*(1-step(.855,1,t))
-       return V(x+rd*sin(b)+sl*l*t,-1+t*(1+l)+rd*.337*cos(b)+rd*.078*sin(b*5),z+rd*cos(b))
+     // Closed, tapered columns. Construct horizontal sections first and
+     // shear the entire rock once so that adjacent strata cannot fold over.
+     const tilt=.137*sin(x*4.7),dip=.11*cos(z*2.1),lean=sl*.48
+     const sides=5+(k%3),base=1.45,shoulder=.795+.095*sin(x+z)
+     surface(6,preview?19:26,preview?21:35,(u,t)=>{
+       const b=tau*u,dx=sin(b),dz=cos(b)
+       const y=min(1,t/.95)
+       const cap=step(shoulder,1,t)
+       const face=cos(PI/sides)/cos(Math.atan2(sin(sides*b+x),cos(sides*b+x))/sides)
+       const strata=sin(tau*(t*2.47+.118*dx+.091*dz+sin(z)))
+       const grain=noise(x+dx*1.86,z+dz*1.86,2.61*t)
+       const chisels=.053*noise(dx*4+x,dz*4+z,t*5.1)
+       const mass=1-.273*t+.048*strata+.117*grain+chisels+.079*sin(3*b+x)
+       const rad=r*face*mass*(1-.68*cap)*(1-step(.958,1,t))*step(0,.062,t)
+       const height=-base+y*(l+base)
+       const localX=dx*rad,localZ=dz*rad
+       const Y=height+tilt*localX+dip*localZ
+       return V(x+localX+lean*(Y+base),Y,z+localZ)
      })
    }
  }

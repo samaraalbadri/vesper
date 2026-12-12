@@ -23,6 +23,19 @@ function check(live){
   return u+v<1?(1-u-v)*sample(i,t)+u*sample(i+1,t)+v*sample(i+n,t):
    (u+v-1)*sample(i+n+1,t)+(1-u)*sample(i+n,t)+(1-v)*sample(i+1,t)
  }
+ // Every basalt column must stay embedded even under the lowest trough.
+ // Bound the displaced surface with the sum of the wave amplitudes.
+ const columns=scene.children.slice(1,scene.children.findIndex(o=>o.material?.userData.id===5))
+ if(columns.length!==414)throw Error('Unexpected column count')
+ let clearance=Infinity
+ for(const rock of columns){
+   const vertices=rock.geometry.attributes.position
+   const bottom=vertices.getY(0)
+   if(!Number.isFinite(bottom))throw Error('Invalid rock base')
+   clearance=min(clearance,-(.071+.023+.02+.013+.011+.072+.042+.046+.018)-bottom)
+ }
+ if(clearance<=0)throw Error('Column exposed below the waterline')
+ console.log('Submerged rock bases',columns.length,'minimum depth bound',clearance)
  const drops=scene.children[0].children.filter(o=>o.material.userData.id===3&&abs(o.position.x)>2.45&&abs(o.scale.y-.096)<.0001)
  if(drops.length!==14)throw Error('Unexpected pendant count '+drops.length)
  const pts=drops.flatMap(o=>{

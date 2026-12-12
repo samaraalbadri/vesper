@@ -4,9 +4,9 @@
 
 Every frame on the public page is drawn live with Three.js and WebGL 2. The sculpture, waves, fire, sky, materials and camera motion are generated in the HTML. No video, images or external models are needed. The only imports are local copies of Three.js and its OrbitControls and SimplexNoise modules. Sound uses field recordings.
 
-Drag to orbit, scroll or pinch to zoom, click for audio, **A** to mute, **W** for the waterline, **M** for the clay model, **T** to see the triangles and **Esc** for the guided shot. Space pauses playback.
+Drag to orbit, scroll or pinch to zoom, click for audio, **A** to mute, **W** for the waterline, **R** for the shoreline, **M** for the clay model, **T** to see the triangles and **Esc** for the guided shot. Space pauses playback.
 
-Open the browser’s developer tools and inspect Network as you reload. You can also check the triangle count in the canvas element’s data-triangles attribute. The interactive mesh uses 1,306,124 triangles. The optional full build uses 5,409,704 and requires more GPU memory.
+Open the browser’s developer tools and inspect Network as you reload. You can also check the triangle count in the canvas element’s data-triangles attribute. The interactive mesh uses 1,485,800 triangles. The optional full build uses 5,409,704 and requires more GPU memory.
 
 ## Source
 
@@ -48,7 +48,7 @@ The three stereo loops are included. To remix them from the takes, use Python wi
 
 ## How it works
 
-- [sculpt.mjs](sculpt.mjs) builds the sculpture, hardware and environment with Three.js. [bake.mjs](bake.mjs) serializes the indexed meshes and camera bounds. Interactive geometry has about 1.3 million triangles and the detailed scene has about 5.4 million.
+- [sculpt.mjs](sculpt.mjs) builds the sculpture, hardware and environment with Three.js. [bake.mjs](bake.mjs) serializes the indexed meshes and camera bounds. Interactive geometry has about 1.49 million triangles and the detailed scene has about 5.4 million.
 - [viewer.html](viewer.html) uses Three.js for the camera, controls and mesh inspection. [server.mjs](server.mjs) sends camera and time parameters to the [native Metal 4 renderer](native/main.mm) on this Mac and returns pixel buffers over loopback. Serving the HTML alone skips the renderer.
 - [trace.metal](native/trace.metal) animates geometry, evaluates procedural materials and fire, traces light and resolves the image. Interactive playback uses a shorter light path with approximate diffuse illumination. Refined frames and offline exports use multi-bounce tracing.
 - The waterline shader evaluates current wave height and 18 historical samples at 0.2-second intervals. It follows each stone point through the head's motion. A rough, dark stain lingers after the smoother, reflective film starts receding. The rock surfaces track the same history at fixed positions. The contact history repeats on the loop and works when seeking. This is an approximation of wetting and drainage, without a fluid solver.
