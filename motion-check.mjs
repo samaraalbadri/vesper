@@ -1,3 +1,4 @@
+import {orbitShot,orbitDuration,worldTime} from './orbit.mjs'
 import {sculpt} from './sculpt.mjs'
 import * as T from 'three'
 import fs from 'node:fs'
@@ -23,19 +24,29 @@ function check(live){
   return u+v<1?(1-u-v)*sample(i,t)+u*sample(i+1,t)+v*sample(i+n,t):
    (u+v-1)*sample(i+n+1,t)+(1-u)*sample(i+n,t)+(1-v)*sample(i+1,t)
  }
- // Every basalt column must stay embedded even under the lowest trough.
- // Bound the displaced surface with the sum of the wave amplitudes.
- const columns=scene.children.slice(1,scene.children.findIndex(o=>o.material?.userData.id===5))
- if(columns.length!==414)throw Error('Unexpected column count')
- let clearance=Infinity
- for(const rock of columns){
+ // Inspect both buried rings on each caldera and every collapsed base
+ // around the lake. Use a trough bound that covers every wave phase.
+ const rocks=scene.children.slice(1,scene.children.findIndex(o=>o.material?.userData.id===5))
+ const rims=rocks.filter(o=>o.name==='Caldera rim')
+ const falls=rocks.filter(o=>o.name==='Spillway')
+ if(rims.length!==2||falls.length!==3)throw Error('Missing rim or spillway')
+ const trough=-(.071+.023+.02+.013+.011+.072+.042+.046+.018)
+ let clearance=Infinity,innerRadius=Infinity
+ for(const rock of rocks){
    const vertices=rock.geometry.attributes.position
-   const bottom=vertices.getY(0)
-   if(!Number.isFinite(bottom))throw Error('Invalid rock base')
-   clearance=min(clearance,-(.071+.023+.02+.013+.011+.072+.042+.046+.018)-bottom)
+   const stride=rock.geometry.index.getX(2)
+   if(stride<3||vertices.count%stride!==0)throw Error('Invalid radial grid')
+   for(let i=0;i<vertices.count;i++){
+     const r=hypot(vertices.getX(i),vertices.getZ(i))
+     innerRadius=min(innerRadius,r)
+     const y=vertices.getY(i)
+     if(!Number.isFinite(r+y))throw Error('Invalid rock vertex')
+     if(i<stride||(rims.includes(rock)&&i>=vertices.count-stride))
+       clearance=min(clearance,trough-y)
+   }
  }
- if(clearance<=0)throw Error('Column exposed below the waterline')
- console.log('Submerged rock bases',columns.length,'minimum depth bound',clearance)
+ if(clearance<=0)throw Error('Exposed edge at low tide')
+ console.log({rocks:rocks.length,clearance,innerRadius})
  const drops=scene.children[0].children.filter(o=>o.material.userData.id===3&&abs(o.position.x)>2.45&&abs(o.scale.y-.096)<.0001)
  if(drops.length!==14)throw Error('Unexpected pendant count '+drops.length)
  const pts=drops.flatMap(o=>{
@@ -43,17 +54,18 @@ function check(live){
   return Array.from({length:p.count},(_,i)=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))
  })
  let least=Infinity, extentX=0,extentY=0
- const target=new T.Vector3(-.34,3.12,0)
- for(let frame=0;frame<384;frame++){
-  const t=frame/384*PI*2,angle=.16*sin(t)+.036*sin(2*t),lift=.115+.114*sin(t*2)+.029*sin(3*t)
+ const frames=orbitDuration*24
+ for(let frame=0;frame<frames;frame++){
+  const t=worldTime(frame/24)*PI/8,angle=.16*sin(t)+.036*sin(2*t),lift=.115+.114*sin(t*2)+.029*sin(3*t)
   for(let p of pts){
    let x=p.x*cos(angle)-p.z*sin(angle),z=p.x*sin(angle)+p.z*cos(angle)
    least=min(least,p.y+lift-level(x,z,t))
   }
-  let eye=new T.PerspectiveCamera(30.4,1.5,.04,220)
-  eye.position.set(7.2,4.15,16.3).sub(target).applyAxisAngle(new T.Vector3(0,1,0),.275*sin(t))
-  eye.position.y+=1.16*sin(2*t);eye.position.setLength(17.98+.58*(1-cos(t))).add(target)
-  eye.lookAt(target);eye.updateMatrixWorld()
+  const shot=orbitShot(frame/24)
+  const eye=new T.PerspectiveCamera(shot[6],1.5,.04,220)
+  if(hypot(shot[0],shot[2])>=innerRadius)throw Error("Camera entered the shore")
+  eye.position.fromArray(shot)
+  eye.lookAt(new T.Vector3().fromArray(shot,3));eye.updateMatrixWorld()
   const model=new T.Matrix4().makeRotationY(-angle).setPosition(0,lift,0)
   const m=eye.projectionMatrix.clone().multiply(eye.matrixWorldInverse).multiply(model).elements
   for(let i=0;i<bounds.length;i+=6){
@@ -65,7 +77,7 @@ function check(live){
    }
   }
  }
- console.log({live,frames:384,pendants:drops.length,vertices:pts.length,minimumClearance:least,extentX,extentY})
- if(least<=0||extentX>=1||extentY>=1)process.exitCode=1
+ console.log({live,frames,pendants:drops.length,vertices:pts.length,minimumClearance:least,extentX,extentY})
+ if(!Number.isFinite(least+extentX+extentY)||least<=0||extentX>=1||extentY>=1)process.exitCode=1
 }
 check(true);check(false)

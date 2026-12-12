@@ -8,7 +8,7 @@ import { dirname,resolve } from 'node:path'
 const build=dirname(fileURLToPath(import.meta.resolve('three')))
 const port=Number(process.env.PORT||4178)
 const files={
- '/sound.mjs':'sound.mjs',
+ '/orbit.mjs':'orbit.mjs','/sound.mjs':'sound.mjs',
  '/audio/water.wav':'audio/water.wav','/audio/fire.wav':'audio/fire.wav','/audio/deep.wav':'audio/deep.wav',
  '/bounds':'.cache/bounds','/world':'.cache/world','/':'viewer.html','/three.js':resolve(build,'three.module.js'),
  '/three.core.js':resolve(build,'three.core.js'),

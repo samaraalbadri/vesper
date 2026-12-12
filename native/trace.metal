@@ -153,6 +153,87 @@ float3 sky(float3 d,bool primary,float t){
  }
  return c;
 }
+// World-space spillway. The channel is cut into the basalt surface itself.
+// Flow phase increases down the bank, with a dark skin along the edges.
+float3 cascade(float3 p,float a,float d,float h,float clock){
+ float2 axis=float2(sin(a),cos(a));
+ float z=dot(p.xz,axis)-d;
+ float x=dot(p.xz,float2(axis.y,-axis.x));
+ if(abs(x)>4.8f||z>1.f||z< -7.f)return float3(0.f);
+ float v=h-p.y;
+ float veil=fb(p*float3(4.8f,1.7f,4.8f),4);
+ float bank=x+.145*sin(v*1.53f+a)+.22*sin(.72*v)+.29*(veil-.46);
+ float w=.233+.045*cos(v*1.22f)+.31*exp(-abs(p.y)*2.f)+.22*exp(-abs(v)*2.f);
+ float pulse=clock*18.f-v*5.3f;
+ float hot=.44+.16*cos(pulse+bank*8.f)+.4*noise(float3(x*6.f,p.y*1.64f+2.f*sin(clock*3.f),cos(clock*3.f)));
+ float lip=(1.f-smoothstep(.1,.86,z))*smoothstep(-7.f,-6.f,z);
+ float split=min(abs(bank),abs(bank+.64+.134*sin(v*2.41f)) * 2.25f);
+ if(a>0.f)split=abs(bank-.31*sin(v*1.02f)) * 1.71f;
+ if(a<0.f&&a> -1.f)split=min(split,1.68f*abs(bank-.74-.11*sin(v*2.f)));
+ float skin=1.f-smoothstep(w*.51,w*1.38f,split+.066*sin(24.f*x+pulse));
+ float streak=pow(abs(sin(bank*8.f+.51*sin(pulse))),4.f);
+ float crust=smoothstep(.27,.68,veil+.125*sin(pulse+2.3f*veil+4.f*bank));
+ float core=skin*(.21+.95*hot)*(.98-.84*streak)*(.17+1.21f*crust);
+ return lip*(float3(4.1f,.64,.042)*core+float3(1.02f,.056,.007)*exp(-3.65f*split)*(.29+veil)+float3(.56,.36,.072)*core*core);
+}
+// Radiating melt channels follow sloping stone. Select the summit in this
+// sector, then branch the flow down either side of the same ridge.
+float3 mountainFire(float3 p,float clock){
+ float3 peak=p.x<0.f?(p.z< -63.f?float3(-14.38f,20.02f,-87.13f):p.z<0.f?float3(-78.94f,27.79f,-41.10f):
+   p.z<43.f?float3(-87.47f,20.41f,16.41f):float3(-57.34f,25.78f,69.87f)):
+   (p.z< -61.f?float3(43.66f,25.71f,-77.56f):p.z<0.f?float3(81.06f,19.08f,-39.98f):
+   p.z<58.f?float3(83.94f,30.33f,31.59f):float3(40.55f,21.96f,80.01f));
+ float2 offset=p.xz-peak.xz;
+ float r=length(offset),drop=max(0.f,peak.y-p.y);
+ float heat=(1.f-smoothstep(6.f,17.f,r))*(1.f-smoothstep(.34,.91,drop/peak.y));
+ if(heat<.001)return float3(0.f);
+ float2 dir=offset/max(.035,r);
+ float warp=fb(p*.57,4)-.44;
+ float2 axis=normalize(peak.xz);
+ float gully=dot(offset,float2(axis.y,-axis.x))+.72*warp+.36*sin(drop*1.2f);
+ float asym=sin(peak.x*.63);
+ float rivuletA=abs(gully-(.23+.16*asym)*drop-.41*sin(.84*drop+asym));
+ float rivuletB=abs(gully+(.16-.27*asym)*drop+.83*sin(drop*.37)+.64*warp);
+ float across=dot(dir,float2(.89,.456))+.29*warp;
+ float f=min(abs(across-.38),min(abs(across+.57),abs(across-.02-.023*drop)));
+ float seam=min(min(rivuletA,rivuletB+.51*smoothstep(.1,.82,asym)),max(.0,f*r-.23*warp)+.75);
+ float flow=.74+.18*sin(1.83f*drop-clock*7.f+3.f*warp)+.11*sin(drop*4.2f-clock*13.f);
+ float rivulet=exp(-4.17f*seam)*flow*(.63+1.4f*warp);
+ float mouth=exp(-1.21f*r-.43*drop)*(.88+.1*cos(clock*5.f));
+ return heat*(float3(4.7f,.78,.07)*mouth+float3(5.14f,.541,.039)*rivulet+float3(.37,.032,.009)*exp(-.81*seam-.14*drop));
+}
+float4 valley(float3 p,float depth,float clock){
+ float haze=smoothstep(24.f,121.f,depth);
+ float drift=fb(p*float3(.083,.21,.07)+float3(sin(clock),.26*cos(clock),cos(clock)),3);
+ float steam=exp(-max(p.y,0.f)*(.23+.24*drift))*(.27+.84*drift);
+ float extent=smoothstep(4.f,58.f,depth);
+ float3 air=mix(float3(.159,.055,.076),float3(.378,.122,.086),haze);
+ air+=float3(.54,.081,.008)*steam;
+ return float4(air,min(.82,haze*.39+extent*(.021+.38*steam)));
+}
+// One thermal field on both sides of the contact. Its coordinates remain
+// fixed to the basin while wave height and entrained clinker change.
+float4 outflow(float3 p,float clock){
+ float a=p.x< -14.f?-2.154f:p.z>0.f?-.36:1.76f;
+ float2 dir=float2(sin(a),cos(a));
+ float d=a< -1.f?29.f:a<0.f?32.f:30.f;
+ float2 q=p.xz-(d-4.18f)*dir;
+ float dist=length(q);
+ if(dist>5.6f)return float4(0.f);
+ float x=dot(q,float2(dir.y,-dir.x)),z=dot(q,dir);
+ float tilt=dot(q,float2(.91,.41));
+ float eddy=fb(float3(q*2.14f+.33*float2(sin(clock*4.f),cos(clock*4.f)),dist+.1*tilt),4);
+ float grain=fb(p*6.2f+.43*sin(clock*7.f+5.f*dist),4);
+ float r=length(float2(x*1.25f,z*.72))+.24*(eddy-.49);
+ float wake=.5+.5*sin(15.f*r-clock*21.f+grain*7.f+eddy*5.f);
+ float pulse=.21+.68*eddy+.37*grain+.16*wake;
+ float crust=smoothstep(.37,.81,eddy+.25*grain-.16*wake);
+ float light=clamp((1.25f-.28*r)*pulse-.39*crust,.03,1.18f);
+ float foam=smoothstep(.54,.9,grain+.12*eddy)*(.21+.79*wake);
+ float fade=1.f-smoothstep(1.02f,2.61f,r+.39*(grain-.4));
+ float3 color=float3(4.9f,.94,.09)*light*light+float3(.97,.064,.004)*light+float3(1.46f,.61,.13)*foam;
+ return float4(color,fade);
+}
 struct Material{float3 albedo,emission;float rough,metal;};
 Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,float viewDist){
  float a=fb(p*3.1,4),b=noise(p*51),f=noise(p*163);
@@ -226,6 +307,34 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,floa
    bump*=.69+1.41*recess;
    bump.y+=.31*(bedding-.48);
    m.emission=float3(.77,.082,.018)*exp(-max(0.,p.y)*1.6)*recess*smoothstep(.47,.68,a);
+   if(length(p.xz)>20.f){
+     float range=length(p.xz);
+     float3 rock=p*float3(.81,.26,.82)+.24*noise(p*.69);
+     float flutes=fb(rock,4);
+     float seams=abs(noise(rock*2.9f)-.47);
+     float columns=abs(noise(rock*float3(1.95f,.44,1.95f))-.47);
+     float soot=(.21+.75*flutes+.61*smoothstep(.1,.48,seams))*(.37+1.27f*smoothstep(.03,.36,columns));
+     float facing=smoothstep(-.15,.84,n.y);
+     m.albedo=mix(float3(.011,.009,.021),float3(.087,.072,.096),facing*.39+flutes*.44)*soot;
+     m.albedo*=mix(.54,1.06f,smoothstep(.02,.15,seams))*(1.f-.71*recess);
+     float closeUp=1.f-smoothstep(5.f,38.f,viewDist);
+     m.albedo*=mix(1.f,.43+grit+.19*stria,closeUp);
+     bump=bump*(.19+.45*closeUp)+float3(flutes-.43,seams-.23,noise(rock*2.f)-.5)*.31;
+     m.rough=.71+.18*flutes-.19*exp(-abs(p.y)*1.82f);
+     m.emission+=float3(.166,.022,.004)*exp(-max(p.y,0.f)*.78)*(.39+flutes);
+     if(range>70.f)m.emission+=mountainFire(p,clock);
+     if(range<35.f){
+       float seamY=abs(p.y-1.42f+.79*noise(p*.79)+.19*noise(p*3.1f));
+       float splits=exp(-seamY*18.f)*smoothstep(.46,.71,flutes);
+       m.emission+=float3(1.85f,.135,.008)*splits;
+       float3 melt=cascade(p,-2.154f,29.f,6.15f,clock)+cascade(p,-.36,32.f,4.35f,clock)+cascade(p,1.76f,30.f,5.5f,clock);
+       float fluid=smoothstep(.09,.87,melt.r);
+       bump*=1.f-.91*fluid;
+       m.rough=mix(m.rough,.27,fluid);
+       m.emission+=melt;
+     }
+   }
+
 
  }else{
    float3 w=p+.31*float3(fb(p*1.64,5),fb(p*2+7,5),fb(p*2.55+12,4))+.037*a+.009*b;
@@ -266,10 +375,63 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,floa
  }
  return m;
 }
+// Trace paired swept leaves, a beaded border and two concentric grooves
+// in the local tangent plane of the fluted stone. Distances are in metres.
+float chasing(float2 p){
+ float r=length(p);
+ float a=atan2(p.y,p.x+.000001);
+ float u=a*12.+2.85*r;
+ float leaf=.76+.56*cos(u);
+ float line=abs(r-leaf)*(.25+.75*sq(cos(u)));
+ float v=a*12.-3.17*r;
+ float inner=abs(r-.807-.439*cos(v))*(.235+.765*sq(cos(v)));
+ float heart=min(abs(r-.237),abs(r-.172-.022*cos(12.*a)));
+ inner=min(inner,heart);
+ float fine=abs(r-1.362-.029*cos(3.*u));
+ float dots=length(float2(r-1.456,.060*sin(36.*a)));
+ float d=min(min(abs(r-1.518),abs(r-1.409)),min(fine,dots*.69));
+ return min(d,min(line,inner));
+}
+void engraving(float3 p,float3 v,float clock,float dist,thread float3& n,thread Material& m){
+ float2 loc=turn(float2(p.y-1.876,p.z),.304);
+ if(loc.y> -1.49)return;
+ float2 uv=float2(p.x,(loc.x-1.06)*.95);
+ float radius=length(uv);
+ if(radius>1.58)return;
+ float k=smoothstep(1.49,1.71,-loc.y);
+ float width=.015+.014*smoothstep(6.,22.,dist);
+ float d=chasing(uv);
+ float cut=k*(1.-smoothstep(.001,width,d));
+ if(cut<.001)return;
+ float2 dx=float2(.006,0.);
+ float2 gradient=float2(chasing(uv+dx)-chasing(uv-dx),chasing(uv+dx.yx)-chasing(uv-dx.yx));
+ float3 slope=float3(gradient.x,.794*gradient.y,-.249*gradient.y);
+ slope.xz=turn(slope.xz,yaw(clock));
+ n=normalize(n-49.*cut*(slope-n*dot(n,slope)));
+ // Dark incisions at normal incidence, warm burnished bevels at a rake.
+ float glancing=1.-smoothstep(.16,.86,abs(dot(v,n)));
+ float polished=cut*(.26+.74*glancing)*(.61+.39*noise(p*61.));
+ m.albedo=mix(m.albedo*(1.-.68*cut),float3(.86,.476,.127),polished);
+ m.metal=.86*polished;
+ m.rough=mix(m.rough,.235,polished);
+ float3 r=reflect(-v,n);
+ float gleam=exp(-sq((r.y-.15)*3.3));
+ m.emission=m.emission*(1.-cut)+float3(1.,.54,.149)*polished*(.24+.97*gleam+.89*glancing);
+}
 // Two elongated light reflections. The polished dome sees the same
 // sky sources as the adjacent gold. No synthetic stripe on the horizon.
-float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock){
+float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock,float3 eyePos){
  float3 r=reflect(-v,n);
+ // A narrow warm reflection sweeps from the crown to the tears
+ // as the camera crosses the front arc. Reverse travel reverses it.
+ float bearing=atan2(eyePos.x,eyePos.z);
+ float height=3.09-5.36*bearing;
+ float dy=p.y-height+.24*p.x+.122*sin(2.2*p.x);
+ float gate=exp(-sq(dy/.391))*smoothstep(-1.35,1.1,p.z+.31*p.y);
+ gate*=1.-smoothstep(1.64,2.23,abs(p.x))*(1.-smoothstep(2.7,3.74,p.y));
+ float lobe=exp(-sq((r.x+.48*r.y-.16)*2.41));
+ float small=exp(-sq(dy/.109))*exp(-sq((r.x+.28)*3.16));
+ float3 sweep=float3(1.,.829,.49)*gate*(.48+2.94*lobe+5.4*small);
  float face=smoothstep(.03,.68,r.z);
  float sharp=1./(.085+sq(m.rough)*.97);
  float card=exp(-sq((r.x+.51+.09*r.y)*sharp)-sq((r.y-.46)*4.17))*face;
@@ -280,7 +442,7 @@ float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock){
    float fire=exp(-sq((r.y+.46)*3.1))*(.37+.63*noise(r*4.+p+.28*sin(clock*2.)));
    float molten=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
    float horizon=exp(-sq((r.y+.28)*1.87))*molten;
-   return m.albedo*(float3(.54,.29,.057)*horizon+lights*1.74+float3(.34,.32,.36)*broad+float3(.41,.132,.035)*fire)*(1.-m.rough);
+   return m.albedo*(float3(.54,.29,.057)*horizon+lights*1.74+sweep+float3(.34,.32,.36)*broad+float3(.41,.132,.035)*fire)*(1.-m.rough);
  }
  // Corundum. Trace a refracted chord to an ellipsoidal back on the
  // center stone, with a unit sphere approximation for small settings.
@@ -318,7 +480,7 @@ float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock){
  float focus=.114+.68*sq(caustic)+1.26*arc+2.95*base;
  float seat=smoothstep(.01,.57,nv);
  float3 ruby=beer*focus*seat*(.27+1.09*cloud+.27*silk);
- return ruby+float3(.008,.00019,.00067)+lights*.91;
+ return ruby+float3(.008,.00019,.00067)+lights*.91+sweep*.24;
 }
 // Recover the exact interpolation triangle under each point, including
 // the widely spaced grid cells near the distant basalt outcrops.
@@ -383,6 +545,7 @@ float reliefStone(float3 p){
 }
 void detailStone(float3 p,float distanceToEye,thread float3& n,thread Material& m){
  float amount=1.-smoothstep(5.,10.,distanceToEye);
+ amount*=1.-smoothstep(.045,.43,m.emission.r);
  if(amount<.001)return;
  float3 tangent=normalize(cross(n,abs(n.y)>.94?float3(1.,0.,0.):float3(0.,1.,0.)));
  float3 across=cross(n,tangent);
@@ -437,8 +600,9 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    if(id<5&&a.n.w==0){uv.xz=turn(p.xz,-yaw(clock));uv.y-=lift(clock);}
    float3 smoothNormal=n;
    auto mat=material(id,uv,n,bounce==0,clock,q.distance);
+   if(!bounce&&id==2)engraving(uv,V,clock,q.distance,n,mat);
    if(!bounce&&id==6&&length(p.xz)>19.)detailStone(uv,q.distance,n,mat);
-   if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat,clock);
+   if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat,clock,primary.origin);
    float wet=0;
    if(!bounce&&(id==0||id==2||id==6)&&p.y<.73)
      sum+=waterline(uv,p,smoothNormal,n,mat,clock,sea,side,id==6,wet);
@@ -449,6 +613,40 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
       mat.emission=mix(mat.emission,float3(.17,.022,.01)+float3(2.14,.475,.074)*hot*hot,.84*dist);
       mat.rough+=.16*dist;
    }
+ float contactWeight=0.f;
+ if((id==5||id==6)&&p.y<.98&&length(p.xz)>19.f&&length(p.xz)<35.f){
+   float4 pool=outflow(p,clock);
+   // At macro distance, integrate the scattered light just above the
+   // hitting point on a plane halfway between the bank and the lake.
+   // This keeps the bright eddies continuous even on a grazing ray.
+   if(!bounce&&pool.w>.001&&q.distance<12.f){
+     float a=p.x< -14.f?-2.154f:p.z>0.f?-.36:1.76f;
+     float2 axis=float2(sin(a),cos(a));
+     float radius=a< -1.f?29.f:a<0.f?32.f:30.f;
+     float3 normal=normalize(float3(-axis.x,1.f,-axis.y));
+     float dz=dot(p.xz,axis)-radius+4.18f;
+     float span=(dz-p.y)*.7071/max(.35,dot(normal,V));
+     float nearBank=(1.f-smoothstep(.28,1.83f,abs(dz)))*(1.f-smoothstep(.24,.86,p.y));
+     float scatter=.79*smoothstep(.0,.28,pool.w)*nearBank*(1.f-smoothstep(8.f,12.f,q.distance));
+     float3 plane=p+V*span;
+     float3 across=float3(axis.y,0.f,-axis.x)*.072;
+     float4 radiance=.54*outflow(plane,clock)+.23*(outflow(plane-across,clock)+outflow(plane+across,clock));
+     pool.rgb=mix(pool.rgb,radiance.rgb,scatter);
+     pool.w=mix(pool.w,smoothstep(.0,.7,radiance.w),scatter);
+   }
+   if(pool.w>0.f){
+     float gap=id==5?0.f:max(0.f,p.y-surfaceY(p.xz,clock,sea,side));
+     float blend=pool.w*(1.f-smoothstep(.018,.41+.28*noise(p*3.7f),gap));
+     contactWeight=blend;
+     mat.emission=mix(mat.emission,pool.rgb,blend);
+     mat.albedo=mix(mat.albedo,float3(.025,.009,.01),blend);
+     mat.rough=mix(mat.rough,.36,blend);
+     float3 ripple=float3(noise(p*5.f)-.5,1.f,noise(p*5.f+8.f)-.5);
+     n=normalize(mix(n,ripple,blend));
+     wet*=1.f-blend;
+   }
+ }
+   sum+=through*mat.emission*contactWeight;through*=1-contactWeight;
    if(id==4&&a.n.w>0)mat.emission*=a.n.w;
    if(id==4&&a.n.w==0){
      if(uv.z<.15)mat.emission*=.45;
@@ -465,7 +663,10 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    if(dot(n,V)<=0)n=ng;
    if(!bounce){
     float fog=1-exp(-.026*max(q.distance-19.f,0.f)-q.distance*.00033);
-    if(id==6)fog*=.145+.32*exp(-max(p.y,0.f)*.54);
+    if(id==6&&length(p.xz)>20.){
+       float4 air=valley(p,q.distance,clock);
+       sum+=through*air.xyz*air.w;through*=1-air.w;fog=0;
+    }else if(id==6)fog*=.145+.32*exp(-max(p.y,0.f)*.54);
     else if(id!=5)fog=.002;
     sum+=through*fog*float3(.635,.085,.037);through*=1-fog;
    }

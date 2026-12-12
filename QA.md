@@ -1,6 +1,18 @@
 # Vesper verification
 
-## Polished crown and gold trails
+## Caldera and 30-second orbit
+
+The live mesh contains 2,757,044 triangles. The full Three.js mesh and the native Metal export contain 8,271,942. The browser uses WebGL 2. The standalone film uses the native Metal 4 path tracer.
+
+The final independent Dream Loop review gave **9.3/10** against the sculpture and volcanic landscape references. Composition scored 2.8/3, lighting 2.7/3, materials 2.9/3 and detail 0.9/1. The reviewer compared sampled images, including a 20-frame Metal orbit sheet, full-size browser views, macro images in both renderers and 16 additional browser views of the interaction between molten rock and waves. The first landscape pass scored 8.7/10 and the next 9.2/10. Rounded outflow geometry and a shared thermal field removed the conspicuous step at the base of the cascade. The close-up still runs bright and soft. The camera briefly aligns a waterfall with the crown around 4 seconds and the forehead ornament around 22 seconds. These are background alignments. The visual score does not measure playback or rule out every shimmer.
+
+Framing and contact tests covered the following areas.
+
+- The crown stays within the frame at all 720 film positions, with the largest projected extent reaching 0.923 of the distance from center to edge. The browser framing test covers all 720 positions at 390/844, 1.2, 1.5 and 16/9 aspect ratios, plus 360 manual orbit positions and close jewelry views. Orbit position and aim match through the wrap. The two 15-second wave cycles meet at the same phase.
+- Both meshes passed the contact checks for 1,715 mounted pieces, 191 stones, six claws and six gold trails. Fourteen suspended pendants cleared the moving waves by at least 7.23 cm at all 720 sampled positions. Both edges of the mountain rings and the bases of the other outcrops in the 306 terrain meshes sit at least 1.01 m below the conservative trough bound. The nearest terrain vertex is over 22.7 m from the central axis.
+- Rock overlap is intentional within each outcrop. The checks measure selected clearances and contacts, with visual inspection for exposed edges and gaps. Close inspection modes intentionally frame a small portion of the subject.
+
+## Earlier polished crown and gold trails
 
 An independent Dream Loop review scored the rendered composition **9.0/10** against the approved Vesper target. Composition earned 2.8/3, lighting 2.65/3, materials 2.7/3 and details 0.85/1. This is a subjective visual comparison of sampled frames, including front, side, rear, overhead and macro views. It does not measure motion or certify photorealism.
 

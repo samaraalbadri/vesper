@@ -5,13 +5,15 @@
 <title>Vesper · The Sunken Oracle</title>
 <meta name="description" content="Live procedural Three.js art. Tap for sound, drag to orbit, T for triangle edges, W for water and Esc to reset.">
 <link rel="icon" href="data:,">
-<style>body{margin:0;background:#190d14;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}</style>
+<style>body{margin:0;background:#190d14;overflow:hidden}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}html{scrollbar-width:none;overscroll-behavior:none}html::-webkit-scrollbar{display:none}
+html.touring body{height:600svh;overflow:visible}
+html.touring canvas{position:fixed;inset:0;height:100dvh;touch-action:pan-y}</style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
 </head><body>
-<canvas aria-label="Live Three.js sculpture. Drag to orbit, tap for audio, press T to see triangle edges."></canvas>
+<canvas aria-label="Live Three.js sculpture. Scroll through the orbit, drag to look around, tap for audio, press T to see triangle edges."></canvas>
 <script type="module">
 // VESPER · https://github.com/samaraalbadri/vesper
-// Drag to orbit. Scroll to zoom. J for jewelry, R for rocks, T for triangles, M for clay, W for water,
+// Drag to orbit. Scroll for parallax in the full view, zoom in detail views. J for jewelry, R for rocks, T for triangles, M for clay, W for water,
 // A for audio, Space to pause, Esc to resume the guided camera.
 // All the scene code is here. The imports are standard Three.js libraries.
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -310,34 +312,118 @@ export function sculpt(preview=false){
   }
  }
  parent=scene
- // Fractured outcrops stand in groups on the outer shelf.
- for(let i=0;i<46;i++){
-   let a=tau*(i+.4*random())/46,d=26+random()*33,h=1+random()**2*6.1
-   if(cos(a)>.36)d+=9
-   for(let k=0;k<9;k++){
-     const x=d*sin(a)+(random()-.5)*7,z=d*cos(a)+(random()-.5)*7
-     const r=.51+random()*2.3,l=h*(.24+random()*.76),sl=.48-random()*.84
-     // Closed, tapered columns. Construct horizontal sections first and
-     // shear the entire rock once so that adjacent strata cannot fold over.
-     const tilt=.137*sin(x*4.7),dip=.11*cos(z*2.1),lean=sl*.48
-     const sides=5+(k%3),base=1.45,shoulder=.795+.095*sin(x+z)
-     surface(6,preview?19:26,preview?21:35,(u,t)=>{
-       const b=tau*u,dx=sin(b),dz=cos(b)
-       const y=min(1,t/.95)
-       const cap=step(shoulder,1,t)
-       const face=cos(PI/sides)/cos(Math.atan2(sin(sides*b+x),cos(sides*b+x))/sides)
-       const strata=sin(tau*(t*2.47+.118*dx+.091*dz+sin(z)))
-       const grain=noise(x+dx*1.86,z+dz*1.86,2.61*t)
-       const chisels=.053*noise(dx*4+x,dz*4+z,t*5.1)
-       const mass=1-.273*t+.048*strata+.117*grain+chisels+.079*sin(3*b+x)
-       const rad=r*face*mass*(1-.68*cap)*(1-step(.958,1,t))*step(0,.062,t)
-       const height=-base+y*(l+base)
-       const localX=dx*rad,localZ=dz*rad
-       const Y=height+tilt*localX+dip*localZ
-       return V(x+localX+lean*(Y+base),Y,z+localZ)
-     })
+ // The old shelf used 46 groups of nine boulders. Keep the subsequent
+ // particle and clinker seed independent of the tessellation of the basin.
+ for(let i=0;i<46*(3+9*5);i++)random()
+ const landscapeSeed=seed
+ seed=7137
+ // Serrated caldera in two depth bands. Each is a single wrapped surface
+ // with both edges buried below the deepest possible trough.
+ for(let band=0;band<2;band++){
+   const radius=band?89:56,spread=band?18:12
+   const peaks=band?[
+     [-2.98,17,.19],[-2.04,23,.21],[-1.65,12,.17],[-1.37,16,.22],
+     [-.68,22,.19],[-.51,15,.19],[-.03,12,.24],[.46,19,.22],
+     [1.21,26,.265],[1.49,13,.17],[2.03,16,.15],[2.62,21,.24],[2.92,12,.13]
+   ]:[[-3.09,8,.23],[-2.22,7,.13],[-1.84,11,.16],[-1.05,8,.21],
+     [-.48,10,.27],[.24,7,.18],[.83,11,.17],[1.68,8,.21],[2.39,9,.22],[2.79,6,.14]]
+   const cols=preview?1152:2016,rows=preview?52:92
+   const crags=surface(6,cols,rows,(u,t)=>{
+     const a=tau*u,dx=sin(a),dz=cos(a),v=t*2-1
+     const r=radius+v*spread, x=r*dx,z=r*dz
+     const fold=noise(x*.061,band+4,z*.061),w=v+.13*fold
+     const theta=a+.037*w+.019*noise(x*.093,7,z*.093)
+     let crest=0
+     for(const [center,h,width] of peaks){
+       const along=2*sin(.5*(theta-center))/width
+       crest=max(crest,h*pow(max(0,1-sqrt(along*along+w*w*.91)),1.18))
+     }
+     const grain=abs(noise(x*.166+fold*.58,2,z*.166))
+     const filigree=abs(noise(x*.426,4,z*.37))+.46*abs(noise(x*.91,5,z*.73))
+     const window=step(0,.24,t)*step(1,.78,t)
+     const bulk=(band?5.3:3.35)+crest+fold*1.62-1.31*abs(v)
+     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree)
+     return V(x,y,z)
+   })
+   crags.name='Caldera rim'
+ }
+ // A broad angular foot supports a chipped, raked crest. Horizontal
+ // sections shrink monotonically at the cap, independent of surface wear.
+ function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false){
+   const px=d*sin(a),pz=d*cos(a),angle=a+azimuth
+   const sides=5+Math.floor(random()*3),twist=random()*tau
+   const rise=h+1.6
+   const count=channel?158:h>4?51:21,levels=channel?143:h>4?44:19
+   const rock=surface(6,preview?count:Math.ceil(count*1.6),preview?levels:Math.ceil(levels*1.75),(u,t)=>{
+     const b=u*tau,dx=sin(b),dz=cos(b)
+     const facet=b*sides+twist
+     const polygon=cos(PI/sides)/cos(Math.atan2(sin(facet),cos(facet))/sides)
+     const f=noise(px+dx*2.32,pz+dz*2.32,t*1.48)
+     const flake=noise(px+dx*6,pz+dz*6,t*5.4)
+     const bed=abs(sin(13*t+.37*dx+f*.39+twist))
+     const taper=h>3&&!channel?(1-t)*(1+(.49+.57*cos(twist))*t)+.113*step(.25,.61,t)*step(1,.65,t):1-cap*t-(1-cap)*pow(t,channel?21:8)
+     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))
+     const fault=h>3&&!channel?.114*step(.77,.71,t)*step(.49,.54,t)+.089*step(.31,.28,t):0
+     const scale=polygon*(taper+fault)*edge*step(0,.063,t)
+     const notch=channel?.17*bell(dx*4)*step(.21,.9,-dz):0
+     // Preserve ordered sections across the molten apron, including
+     // its steep sides. This prevents a narrow fold at the bank.
+     const flowFace=channel?step(.34,.87,-dz):0
+     const x=width*dx*(scale*(1-flowFace)+taper*step(0,.063,t)*flowFace)
+     let z=depth*dz*scale*(1-notch)
+     const y=rise*t-1.6
+     if(channel&&dz<0){
+       // Extrude a rounded, flaring tongue from the same cliff grid.
+       // It rolls out into the lake below the lowest trough.
+       const apron=step(1.08,-.38,y)
+       const off=x+.145*sin((h-y)*1.53+a)+.22*sin(.72*(h-y))
+       const sheet=bell(off/(.52+.82*apron))*step(0,.65,-dz)*step(0,.09,t)*step(1,.92,t)
+       const flow=-3.21-.14*sin(2*y+a)-1.74*apron-.074*flake
+       z=z*(1-flowFace)+flowFace*depth*dz*taper*(.795+.039*flake)*step(0,.063,t)
+       z+=min(0,flow-z)*sheet
+     }
+     const ax=x+rake*y
+     // A shear across the complete block preserves horizontal section order.
+     const ledge=channel?0:(.14+.16*sin(twist))*ax+.17*z
+     return V(px+ax*cos(angle)+z*sin(angle),y+ledge,pz-ax*sin(angle)+z*cos(angle))
+   })
+   rock.name=channel?'Spillway':'Basalt'
+ }
+ // Steep molten spillways share their banks' actual surface. The opening
+ // faces the setting sun through a saddle between the first two groups.
+ for(const [a,d,h] of [[-2.154,29,6.15],[-.36,32,4.35],[1.76,30,5.5]]){
+   basalt(a,d,a>0?3.9:4.6,4.1,h,0,a>0?.46:.21,0,true)
+   for(const side of [-1,1]){
+     basalt(a+side*.117,d+.9,3.2,3.6,h*(a===-.36?(side<0?1.7:1.19):side<0?.54:1.58),.21*side,.49,.05)
+     basalt(a+side*.16,d-1.2,2.6,2.5,h*.62,.39*side,.71,.29)
    }
  }
+ for(const [a,d,h,rake] of [[3.026,32,8.9,-.35],[2.61,40,4,-.62],[2.27,29,6,.33],
+   [1.19,39,7,-.41],[.72,31,11,.46],[.04,36,5,-.29],[-.94,33,8,-.52],
+   [-1.53,29,6,.36],[-2.78,40,3,-.51]]){
+   for(let k=-3;k<=3;k++){
+     const size=k===0?1:(.44+.51*random())*(1-.115*abs(k))
+     basalt(a+k*.056,d+random()*4-2,2.85*size+1,2.3+random()*1.5,
+       h*size,rake*(.25+random()*1.18)*(k===2?-.48:1.),.62+.29*random(),random()*.76-.38)
+   }
+ }
+ for(let i=0;i<118;i++){
+   const a=tau*random(),d=26.5+random()*19
+   if(cos(a+2.154)>.975||cos(a+.36)>.975||cos(a-1.76)>.975)continue
+   const w=1.15+random()*3.43
+   basalt(a,d,w,1.45+random()*2.16,.18+random()**2*1.95,.32,.17,random()*1.36)
+ }
+ // Thin overlapping benches of recently solidified lava at the feet of
+ // the tilted dikes. Keep the central line of each molten channel open.
+ for(const a of [-2.154,-.36,1.76,3.026,.72,-.94]){
+   const d=a===-.36?32:a===3.026?32:a===.72?31:a===-.94?33:a===1.76?30:29
+   for(let k=0;k<23;k++){
+     const dir=k%2?1:-1
+     const x=2.75+random()*5.8
+     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21)
+   }
+ }
+ seed=landscapeSeed
  const N=preview?326:894
  surface(5,N,N,(u,v)=>{
    const warp=t=>{let x=t*2-1;return x*11+pow(x,9)*103}
@@ -367,6 +453,101 @@ export function sculpt(preview=false){
  }
  scene.updateMatrixWorld(true)
  return scene
+}
+
+// One continuous camera move for the native film and both live viewers.
+// Two laps of the physical simulation take place during one camera orbit.
+export const orbitDuration=30
+export const worldTime=seconds=>seconds*32/orbitDuration%16
+export function orbitShot(seconds,aspect=1.5){
+ const q=seconds*(2*Math.PI/orbitDuration)
+ const {sin,cos,sqrt}=Math
+ // Slow slightly over the face. Rise over the shoulders for the rear
+ // reveal, then descend to let foreground waves sweep across the return.
+ const angle=.405+q-.13*sin(2*q)-.085*sin(q)
+ const rise=1.03+1.56*sin(2*q)+1.14*(1-cos(q))+.36*sin(q)
+ const distance=18.12+.54*(1-cos(q))+.47*(1-cos(2*q))
+ const r=sqrt(distance*distance-rise*rise)
+ const shift=aspect<1.15?0:-.31*cos(q)
+ const tx=shift*cos(angle),tz=-shift*sin(angle)
+ return [tx+r*sin(angle),3.12+rise,tz+r*cos(angle),tx,3.12,tz,30.7,.037]
+}
+
+// Native scrolling steers the same camera as the film. The world clock
+// stays independent, so reversing the camera never reverses the fire.
+export function createTour(camera,orbit,invalidate){
+ let active=false,dragging=false,manual=false,journey=0,pending=0
+ let lastFrame=0,lastScroll=-Infinity,scrollPosition=0,entry=null
+ const pageFraction=()=>Math.max(0,Math.min(1,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)))
+ const wrap=t=>((t%orbitDuration)+orbitDuration)%orbitDuration
+ const clamp=t=>Math.max(0,Math.min(1,t))
+ const ease=t=>clamp(t)**2*(3-2*clamp(t))
+ function enter(enabled,seconds){
+   active=enabled
+   journey=seconds
+   manual=false;entry=null;pending=0;lastFrame=0;lastScroll=-Infinity
+   document.documentElement.classList.toggle('touring',enabled)
+   orbit.enableZoom=!enabled
+   orbit.domElement.style.touchAction=enabled?'pan-y':'none'
+   if(enabled&&seconds===0)scrollTo(0,0)
+   scrollPosition=pageFraction()
+ }
+ function leavePath(){
+   manual=true
+   entry=null
+   pending=0
+ }
+ // A click can unlock sound without cancelling the running shot.
+ orbit.addEventListener('start',()=>{dragging=true})
+ orbit.addEventListener('end',()=>{dragging=false})
+ orbit.addEventListener('change',()=>{if(active&&dragging)leavePath()})
+ addEventListener('resize',()=>{scrollPosition=pageFraction()})
+ addEventListener('scroll',()=>{
+   if(!active)return
+   const next=pageFraction(),delta=next-scrollPosition
+   scrollPosition=next
+   if(!delta)return
+   if(manual){
+     // Invert the monotonic azimuth curve to rejoin at the dragged angle.
+     const pos=camera.position.clone().sub(orbit.target)
+     const bearing=Math.atan2(pos.x,pos.z)
+     let q=bearing-.405
+     for(let i=0;i<10;i++)q=bearing-.405+.13*Math.sin(2*q)+.085*Math.sin(q)
+     journey=wrap(q*orbitDuration/(2*Math.PI))
+     entry={target:orbit.target.clone(),rise:pos.y,distance:pos.length(),start:performance.now()}
+     manual=false
+   }
+   pending+=delta*orbitDuration
+   lastScroll=performance.now()
+   invalidate()
+ },{passive:true})
+ function update(seconds,now=performance.now()){
+   if(!active||manual)return false
+   const dt=lastFrame?Math.min(.1,(now-lastFrame)*.001):0
+   lastFrame=now
+   const drift=Math.max(-dt*9,Math.min(dt*9,pending*(1-Math.exp(-dt*9))))
+   pending-=drift
+   if(Math.abs(pending)<.0005)pending=0
+   // Let long scrolls settle before resuming, including a jump to End.
+   if(Math.abs(pending)>.025)lastScroll=now
+   journey=wrap(journey+drift+seconds*ease((now-lastScroll-1600)/800))
+   const shot=orbitShot(journey,camera.aspect)
+   orbit.target.fromArray(shot,3)
+   camera.position.fromArray(shot)
+   if(entry){
+     const weight=1-ease((now-entry.start)/610)
+     const pos=camera.position.sub(orbit.target)
+     const distance=pos.length()*(1-weight)+entry.distance*weight
+     const rise=pos.y*(1-weight)+entry.rise*weight
+     const scale=Math.sqrt(Math.max(0,distance*distance-rise*rise))/Math.hypot(pos.x,pos.z)
+     orbit.target.lerp(entry.target,weight)
+     pos.set(pos.x*scale,rise,pos.z*scale).add(orbit.target)
+     if(!weight)entry=null
+   }
+   camera.lookAt(orbit.target)
+   return true
+ }
+ return {enter,update,leavePath,get moving(){return !!(pending||entry)},get time(){return journey}}
 }
 
 // Synchronized Web Audio transport. The buffer lengths are exactly 16 seconds.
@@ -407,8 +588,9 @@ export function soundscape(snapshot) {
         v.buffer = buffer
         v.loop = true
         v.loopEnd = 16
+        v.playbackRate.value = 16/15
         v.connect(gains[i]).connect(master)
-        v.start(when,time)
+        v.start(when,time*16/15%16)
         return v
       })
       current = {master, voices, gains, when, time}
@@ -445,7 +627,7 @@ export function soundscape(snapshot) {
     sync,
     clock() {
       if (!current) return null
-      return (current.time+Math.max(0,context.currentTime-current.when))%16
+      return (current.time+Math.max(0,context.currentTime-current.when))%30
     }
   }
 }
@@ -616,6 +798,87 @@ float surfaceY(vec2 p,float phase){
  if(f.x+f.y>1.){a=texelFetch(tide,i+ivec2(1,1),0).xyz;f=1.-f.yx;}
  return (1.-f.x-f.y)*(a.y+wave(a.xz,phase).x)+f.x*(b.y+wave(b.xz,phase).x)+f.y*(c.y+wave(c.xz,phase).x);
 }
+// World-space spillway. The channel is cut into the basalt surface itself.
+// Flow phase increases down the bank, with a dark skin along the edges.
+vec3 cascade(vec3 p,float a,float d,float h,float clock){
+ vec2 axis=vec2(sin(a),cos(a));
+ float z=dot(p.xz,axis)-d;
+ float x=dot(p.xz,vec2(axis.y,-axis.x));
+ if(abs(x)>4.8||z>1.||z< -7.)return vec3(0.);
+ float v=h-p.y;
+ float veil=fb(p*vec3(4.8,1.7,4.8),4);
+ float bank=x+.145*sin(v*1.53+a)+.22*sin(.72*v)+.29*(veil-.46);
+ float w=.233+.045*cos(v*1.22)+.31*exp(-abs(p.y)*2.)+.22*exp(-abs(v)*2.);
+ float pulse=clock*18.-v*5.3;
+ float hot=.44+.16*cos(pulse+bank*8.)+.4*noise(vec3(x*6.,p.y*1.64+2.*sin(clock*3.),cos(clock*3.)));
+ float lip=(1.-smoothstep(.1,.86,z))*smoothstep(-7.,-6.,z);
+ float split=min(abs(bank),abs(bank+.64+.134*sin(v*2.41)) * 2.25);
+ if(a>0.)split=abs(bank-.31*sin(v*1.02)) * 1.71;
+ if(a<0.&&a> -1.)split=min(split,1.68*abs(bank-.74-.11*sin(v*2.)));
+ float skin=1.-smoothstep(w*.51,w*1.38,split+.066*sin(24.*x+pulse));
+ float streak=pow(abs(sin(bank*8.+.51*sin(pulse))),4.);
+ float crust=smoothstep(.27,.68,veil+.125*sin(pulse+2.3*veil+4.*bank));
+ float core=skin*(.21+.95*hot)*(.98-.84*streak)*(.17+1.21*crust);
+ return lip*(vec3(4.1,.64,.042)*core+vec3(1.02,.056,.007)*exp(-3.65*split)*(.29+veil)+vec3(.56,.36,.072)*core*core);
+}
+// Radiating melt channels follow sloping stone. Select the summit in this
+// sector, then branch the flow down either side of the same ridge.
+vec3 mountainFire(vec3 p,float clock){
+ vec3 peak=p.x<0.?(p.z< -63.?vec3(-14.38,20.02,-87.13):p.z<0.?vec3(-78.94,27.79,-41.10):
+   p.z<43.?vec3(-87.47,20.41,16.41):vec3(-57.34,25.78,69.87)):
+   (p.z< -61.?vec3(43.66,25.71,-77.56):p.z<0.?vec3(81.06,19.08,-39.98):
+   p.z<58.?vec3(83.94,30.33,31.59):vec3(40.55,21.96,80.01));
+ vec2 offset=p.xz-peak.xz;
+ float r=length(offset),drop=max(0.,peak.y-p.y);
+ float heat=(1.-smoothstep(6.,17.,r))*(1.-smoothstep(.34,.91,drop/peak.y));
+ if(heat<.001)return vec3(0.);
+ vec2 dir=offset/max(.035,r);
+ float warp=fb(p*.57,4)-.44;
+ vec2 axis=normalize(peak.xz);
+ float gully=dot(offset,vec2(axis.y,-axis.x))+.72*warp+.36*sin(drop*1.2);
+ float asym=sin(peak.x*.63);
+ float rivuletA=abs(gully-(.23+.16*asym)*drop-.41*sin(.84*drop+asym));
+ float rivuletB=abs(gully+(.16-.27*asym)*drop+.83*sin(drop*.37)+.64*warp);
+ float across=dot(dir,vec2(.89,.456))+.29*warp;
+ float f=min(abs(across-.38),min(abs(across+.57),abs(across-.02-.023*drop)));
+ float seam=min(min(rivuletA,rivuletB+.51*smoothstep(.1,.82,asym)),max(.0,f*r-.23*warp)+.75);
+ float flow=.74+.18*sin(1.83*drop-clock*7.+3.*warp)+.11*sin(drop*4.2-clock*13.);
+ float rivulet=exp(-4.17*seam)*flow*(.63+1.4*warp);
+ float mouth=exp(-1.21*r-.43*drop)*(.88+.1*cos(clock*5.));
+ return heat*(vec3(4.7,.78,.07)*mouth+vec3(5.14,.541,.039)*rivulet+vec3(.37,.032,.009)*exp(-.81*seam-.14*drop));
+}
+vec4 valley(vec3 p,float depth,float clock){
+ float haze=smoothstep(24.,121.,depth);
+ float drift=fb(p*vec3(.083,.21,.07)+vec3(sin(clock),.26*cos(clock),cos(clock)),3);
+ float steam=exp(-max(p.y,0.)*(.23+.24*drift))*(.27+.84*drift);
+ float extent=smoothstep(4.,58.,depth);
+ vec3 air=mix(vec3(.159,.055,.076),vec3(.378,.122,.086),haze);
+ air+=vec3(.54,.081,.008)*steam;
+ return vec4(air,min(.82,haze*.39+extent*(.021+.38*steam)));
+}
+// One thermal field on both sides of the contact. Its coordinates remain
+// fixed to the basin while wave height and entrained clinker change.
+vec4 outflow(vec3 p,float clock){
+ float a=p.x< -14.?-2.154:p.z>0.?-.36:1.76;
+ vec2 dir=vec2(sin(a),cos(a));
+ float d=a< -1.?29.:a<0.?32.:30.;
+ vec2 q=p.xz-(d-4.18)*dir;
+ float dist=length(q);
+ if(dist>5.6)return vec4(0.);
+ float x=dot(q,vec2(dir.y,-dir.x)),z=dot(q,dir);
+ float tilt=dot(q,vec2(.91,.41));
+ float eddy=fb(vec3(q*2.14+.33*vec2(sin(clock*4.),cos(clock*4.)),dist+.1*tilt),4);
+ float grain=fb(p*6.2+.43*sin(clock*7.+5.*dist),4);
+ float r=length(vec2(x*1.25,z*.72))+.24*(eddy-.49);
+ float wake=.5+.5*sin(15.*r-clock*21.+grain*7.+eddy*5.);
+ float pulse=.21+.68*eddy+.37*grain+.16*wake;
+ float crust=smoothstep(.37,.81,eddy+.25*grain-.16*wake);
+ float light=clamp((1.25-.28*r)*pulse-.39*crust,.03,1.18);
+ float foam=smoothstep(.54,.9,grain+.12*eddy)*(.21+.79*wake);
+ float fade=1.-smoothstep(1.02,2.61,r+.39*(grain-.4));
+ vec3 color=vec3(4.9,.94,.09)*light*light+vec3(.97,.064,.004)*light+vec3(1.46,.61,.13)*foam;
+ return vec4(color,fade);
+}
 struct Material{vec3 albedo,emission;float rough,metal;};
 Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock,float viewDist){
  float a=fb(p*3.1,4),b=noise(p*51.),f=noise(p*163.);
@@ -689,6 +952,34 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock,float view
    bump*=.69+1.41*recess;
    bump.y+=.31*(bedding-.48);
    m.emission=vec3(.77,.082,.018)*exp(-max(0.,p.y)*1.6)*recess*smoothstep(.47,.68,a);
+   if(length(p.xz)>20.){
+     float range=length(p.xz);
+     vec3 rock=p*vec3(.81,.26,.82)+.24*noise(p*.69);
+     float flutes=fb(rock,4);
+     float seams=abs(noise(rock*2.9)-.47);
+     float columns=abs(noise(rock*vec3(1.95,.44,1.95))-.47);
+     float soot=(.21+.75*flutes+.61*smoothstep(.1,.48,seams))*(.37+1.27*smoothstep(.03,.36,columns));
+     float facing=smoothstep(-.15,.84,n.y);
+     m.albedo=mix(vec3(.011,.009,.021),vec3(.087,.072,.096),facing*.39+flutes*.44)*soot;
+     m.albedo*=mix(.54,1.06,smoothstep(.02,.15,seams))*(1.-.71*recess);
+     float closeUp=1.-smoothstep(5.,38.,viewDist);
+     m.albedo*=mix(1.,.43+grit+.19*stria,closeUp);
+     bump=bump*(.19+.45*closeUp)+vec3(flutes-.43,seams-.23,noise(rock*2.)-.5)*.31;
+     m.rough=.71+.18*flutes-.19*exp(-abs(p.y)*1.82);
+     m.emission+=vec3(.166,.022,.004)*exp(-max(p.y,0.)*.78)*(.39+flutes);
+     if(range>70.)m.emission+=mountainFire(p,clock);
+     if(range<35.){
+       float seamY=abs(p.y-1.42+.79*noise(p*.79)+.19*noise(p*3.1));
+       float splits=exp(-seamY*18.)*smoothstep(.46,.71,flutes);
+       m.emission+=vec3(1.85,.135,.008)*splits;
+       vec3 melt=cascade(p,-2.154,29.,6.15,clock)+cascade(p,-.36,32.,4.35,clock)+cascade(p,1.76,30.,5.5,clock);
+       float fluid=smoothstep(.09,.87,melt.r);
+       bump*=1.-.91*fluid;
+       m.rough=mix(m.rough,.27,fluid);
+       m.emission+=melt;
+     }
+   }
+
 
  }else{
    vec3 w=p+.31*vec3(fb(p*1.64,5),fb(p*2.+7.,5),fb(p*2.55+12.,4))+.037*a+.009*b;
@@ -731,10 +1022,73 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock,float view
  }
  return m;
 }
+// Trace paired swept leaves, a beaded border and two concentric grooves
+// in the local tangent plane of the fluted stone. Distances are in metres.
+float chasing(vec2 p){
+ float r=length(p);
+ float a=atan(p.y,p.x+.000001);
+ float u=a*12.+2.85*r;
+ float leaf=.76+.56*cos(u);
+ float line=abs(r-leaf)*(.25+.75*sq(cos(u)));
+ float v=a*12.-3.17*r;
+ float inner=abs(r-.807-.439*cos(v))*(.235+.765*sq(cos(v)));
+ float heart=min(abs(r-.237),abs(r-.172-.022*cos(12.*a)));
+ inner=min(inner,heart);
+ float fine=abs(r-1.362-.029*cos(3.*u));
+ float dots=length(vec2(r-1.456,.060*sin(36.*a)));
+ float d=min(min(abs(r-1.518),abs(r-1.409)),min(fine,dots*.69));
+ return min(d,min(line,inner));
+}
+void engraving(vec3 p,vec3 v,float clock,float dist,vec2 dxUV,vec2 dyUV,inout vec3 n,inout Material m){
+ vec2 loc=turn(vec2(p.y-1.876,p.z),.304);
+ if(loc.y> -1.49)return;
+ vec2 uv=vec2(p.x,(loc.x-1.06)*.95);
+ float radius=length(uv);
+ if(radius>1.58)return;
+ float k=smoothstep(1.49,1.71,-loc.y);
+ float width=.015+.014*smoothstep(6.,22.,dist);
+ float d=chasing(uv);
+ // Integrate the cuts over the projected pixel. The fine inner
+ // arcs otherwise fragment into isolated dots in portrait viewports.
+ float area=clamp(max(length(dxUV),length(dyUV)),.001,.08);
+ float cut=1.-smoothstep(.001,width,d);
+ if(area>.011){
+   vec2 a=.33*dxUV+.17*dyUV,b=.33*dyUV-.17*dxUV;
+   vec4 neighbors=vec4(chasing(uv+a),chasing(uv-a),chasing(uv+b),chasing(uv-b));
+   float filtered=dot(1.-smoothstep(vec4(.001),vec4(width),neighbors),vec4(.25));
+   cut=mix(cut,filtered,.79*smoothstep(.011,.031,area));
+ }
+ cut*=k;
+ if(cut<.001)return;
+ vec2 dx=vec2(.006,0.);
+ vec2 gradient=vec2(chasing(uv+dx)-chasing(uv-dx),chasing(uv+dx.yx)-chasing(uv-dx.yx));
+ vec3 slope=vec3(gradient.x,.794*gradient.y,-.249*gradient.y);
+ slope.xz=turn(slope.xz,yaw(clock));
+ n=normalize(n-49.*cut*(slope-n*dot(n,slope)));
+ // Dark incisions at normal incidence, warm burnished bevels at a rake.
+ float glancing=1.-smoothstep(.16,.86,abs(dot(v,n)));
+ float polished=cut*(.26+.74*glancing)*(.61+.39*noise(p*61.));
+ m.albedo=mix(m.albedo*(1.-.68*cut),vec3(.86,.476,.127),polished);
+ m.metal=.86*polished;
+ m.rough=mix(m.rough,.235,polished);
+ vec3 r=reflect(-v,n);
+ float gleam=exp(-sq((r.y-.15)*3.3));
+ m.emission=m.emission*(1.-cut)+vec3(1.,.54,.149)*polished*(.24+.97*gleam+.89*glancing);
+}
 // Two elongated light reflections. The polished dome sees the same
 // sky sources as the adjacent gold. No synthetic stripe on the horizon.
-vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m,float clock){
+vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m,float clock,vec3 eyePos){
  vec3 r=reflect(-v,n);
+ // A narrow warm reflection sweeps from the crown to the tears
+ // as the camera crosses the front arc. Reverse travel reverses it.
+ float bearing=atan(eyePos.x,eyePos.z);
+ float height=3.09-5.36*bearing;
+ float dy=p.y-height+.24*p.x+.122*sin(2.2*p.x);
+ float gate=exp(-sq(dy/.391))*smoothstep(-1.35,1.1,p.z+.31*p.y);
+ gate*=1.-smoothstep(1.64,2.23,abs(p.x))*(1.-smoothstep(2.7,3.74,p.y));
+ float lobe=exp(-sq((r.x+.48*r.y-.16)*2.41));
+ float small=exp(-sq(dy/.109))*exp(-sq((r.x+.28)*3.16));
+ vec3 sweep=vec3(1.,.829,.49)*gate*(.48+2.94*lobe+5.4*small);
  float face=smoothstep(.03,.68,r.z);
  float sharp=1./(.085+sq(m.rough)*.97);
  float card=exp(-sq((r.x+.51+.09*r.y)*sharp)-sq((r.y-.46)*4.17))*face;
@@ -745,7 +1099,7 @@ vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m,float clock){
    float fire=exp(-sq((r.y+.46)*3.1))*(.37+.63*noise(r*4.+p+.28*sin(clock*2.)));
    float molten=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
    float horizon=exp(-sq((r.y+.28)*1.87))*molten;
-   return m.albedo*(vec3(.54,.29,.057)*horizon+lights*1.74+vec3(.34,.32,.36)*broad+vec3(.41,.132,.035)*fire)*(1.-m.rough);
+   return m.albedo*(vec3(.54,.29,.057)*horizon+lights*1.74+sweep+vec3(.34,.32,.36)*broad+vec3(.41,.132,.035)*fire)*(1.-m.rough);
  }
  // Corundum. Trace a refracted chord to an ellipsoidal back on the
  // center stone, with a unit sphere approximation for small settings.
@@ -783,7 +1137,7 @@ vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m,float clock){
  float focus=.114+.68*sq(caustic)+1.26*arc+2.95*base;
  float seat=smoothstep(.01,.57,nv);
  vec3 ruby=beer*focus*seat*(.27+1.09*cloud+.27*silk);
- return ruby+vec3(.008,.00019,.00067)+lights*.91;
+ return ruby+vec3(.008,.00019,.00067)+lights*.91+sweep*.24;
 }
 vec3 waterline(vec3 uv,vec3 p,vec3 geom,inout vec3 n,inout Material mat,
                  float phase,bool rock,out float wet) {
@@ -830,6 +1184,7 @@ float reliefStone(vec3 p){
 }
 void detailStone(vec3 p,float distanceToEye,inout vec3 n,inout Material m){
  float amount=1.-smoothstep(5.,10.,distanceToEye);
+ amount*=1.-smoothstep(.045,.43,m.emission.r);
  if(amount<.001)return;
  vec3 tangent=normalize(cross(n,abs(n.y)>.94?vec3(1.,0.,0.):vec3(0.,1.,0.)));
  vec3 across=cross(n,tangent);
@@ -875,8 +1230,11 @@ void main(){
  if(dot(v,geom)<0.)geom=-geom;
  vec3 n=geom;
  Material m=material(k,rest,n,true,phase,length(cameraPosition-world));
+ vec2 capUV=vec2(rest.x,.95*turn(rest.yz,.304).x);
+ vec2 dxUV=dFdx(capUV),dyUV=dFdy(capUV);
+ if(k==2)engraving(rest,v,phase,length(cameraPosition-world),dxUV,dyUV,n,m);
  if(k==6&&length(world.xz)>19.)detailStone(rest,length(cameraPosition-world),n,m);
- if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m,phase);
+ if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m,phase,cameraPosition);
  float wet=0.;
  if((k==0||k==2||k==6) && world.y<.74)
    m.emission+=waterline(rest,world,geom,n,m,phase,k==6,wet);
@@ -884,6 +1242,39 @@ void main(){
    m.emission*=alive;
    if(rest.z<.15)m.emission*=.45;
    if(rest.z>1.5&&abs(rest.x)>.5)m.emission*=.55;
+ }
+ float contactWeight=0.;
+ if((k==5||k==6)&&world.y<.98&&length(world.xz)>19.&&length(world.xz)<35.){
+   vec4 pool=outflow(world,phase);
+   // At macro distance, integrate the scattered light just above the
+   // hitting point on a plane halfway between the bank and the lake.
+   // This keeps the bright eddies continuous even on a grazing ray.
+   if(pool.w>.001&&length(cameraPosition-world)<12.){
+     float a=world.x< -14.?-2.154:world.z>0.?-.36:1.76;
+     vec2 axis=vec2(sin(a),cos(a));
+     float radius=a< -1.?29.:a<0.?32.:30.;
+     vec3 normal=normalize(vec3(-axis.x,1.,-axis.y));
+     float dz=dot(world.xz,axis)-radius+4.18;
+     float span=(dz-world.y)*.7071/max(.35,dot(normal,v));
+     float nearBank=(1.-smoothstep(.28,1.83,abs(dz)))*(1.-smoothstep(.24,.86,world.y));
+     float scatter=.79*smoothstep(.0,.28,pool.w)*nearBank*(1.-smoothstep(8.,12.,length(cameraPosition-world)));
+     vec3 plane=world+v*span;
+     vec3 side=vec3(axis.y,0.,-axis.x)*.072;
+     vec4 radiance=.54*outflow(plane,phase)+.23*(outflow(plane-side,phase)+outflow(plane+side,phase));
+     pool.rgb=mix(pool.rgb,radiance.rgb,scatter);
+     pool.w=mix(pool.w,smoothstep(.0,.7,radiance.w),scatter);
+   }
+   if(pool.w>0.){
+     float gap=k==5?0.:max(0.,world.y-surfaceY(world.xz,phase));
+     float blend=pool.w*(1.-smoothstep(.018,.41+.28*noise(world*3.7),gap));
+     contactWeight=blend;
+     m.emission=mix(m.emission,pool.rgb,blend);
+     m.albedo=mix(m.albedo,vec3(.025,.009,.01),blend);
+     m.rough=mix(m.rough,.36,blend);
+     vec3 ripple=vec3(noise(world*5.)-.5,1.,noise(world*5.+8.)-.5);
+     n=normalize(mix(n,ripple,blend));
+     wet*=1.-blend;
+   }
  }
  float nv=clamp(dot(n,v),0.,1.);
  vec3 kd=m.albedo*(1.-m.metal);
@@ -914,13 +1305,14 @@ void main(){
    float r=length(world.xz);
    float dist=smoothstep(18.,55.,length(cameraPosition-world));
    float hot=fb(world*vec3(.62,.6,1.2)+.34*sin(phase*2.),3);
-   m.emission=mix(m.emission,vec3(.17,.022,.01)+vec3(2.14,.475,.074)*hot*hot,.84*dist);
+   m.emission=mix(m.emission,vec3(.17,.022,.01)+vec3(2.14,.475,.074)*hot*hot,.84*dist*(1.-contactWeight));
    m.rough+=.16*dist;
    // Softer specular lobe on distant, unresolved ripples.
    m.rough=max(m.rough,.43+.11*smoothstep(12.,38.,length(cameraPosition-world)));
    bounce*=smoothstep(2.,4.,r);
    m.emission*=.82+.18*smoothstep(2.,4.,r);
  }
+ if(k==6&&length(world.xz)>20.)bounce*=.19+.81*wet;
  float refl=pow(1.-nv,5.);
  vec3 c=m.emission+kd*ambient+bounce*mix(f0,vec3(1.),refl)*(.96-.31*m.rough);
  vec3 keyLight=normalize(vec3(-.76,.94,.78));
@@ -937,7 +1329,11 @@ void main(){
  }
  float depth=length(world-cameraPosition);
  float fog=k==6 ? (1.-exp(-.026*max(depth-19.,0.)))*(.186+.39*exp(-max(world.y,0.)*.54)) : (k==5?.23*smoothstep(15.,55.,depth):.002);
- c=mix(c,vec3(.658,.109,.047),fog);
+ if(k==6&&length(world.xz)>20.){
+    vec4 air=valley(world,depth,phase);
+    c=mix(c,air.rgb,air.a);
+ }else c=mix(c,vec3(.658,.109,.047),fog);
+ c=mix(c,m.emission,contactWeight);
  if(clay>.5) c=(.26+ks*.75*max(0.,dot(geom,keyLight)))*(k==1?vec3(.46,.263,.076):vec3(.34,.236,.203));
  gl_FragColor=vec4(c,depth);
 }
@@ -1016,6 +1412,11 @@ void main(){
      vec2 oc=smoothstep(vec2(.002+.0008*hit.a),vec2(.018+.003*hit.a),dz)*(1.-smoothstep(vec2(.11),vec2(.41),dz));
      float concave=smoothstep(.002,.029,dz.x+dz.y);
      cover+=(oc.x+oc.y)*mix(.32,1.,concave);
+   }
+   // Avoid drawing a contact shadow across the glowing flow itself.
+   if(hit.a>0.&&length(pointNow.xz)>19.&&pointNow.y<1.1){
+     float radiant=smoothstep(.19,.92,dot(hit.rgb,lum));
+     cover*=1.-radiant;
    }
    c*=1.-.64*min(1.,cover/8.)*(1.-smoothstep(17.,31.,hit.a));
    c+=glow*.0051;
@@ -1228,7 +1629,8 @@ screen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
   vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:finishShader,uniforms,depthTest:false,depthWrite:false
 })))
-let time=0,previous=0,playing=true,guided=true,mode='',dirty=true
+let time=0,previous=0,playing=true,mode='',dirty=true
+const tour=createTour(camera,orbit,()=>{dirty=true})
 const sound=soundscape(()=>({time,playing:playing&&mode!=='edges'&&mode!=='model',close:mode==='wet'||mode==='rocks'}))
 let pixels=1280000,refine=false
 function resize(){
@@ -1249,7 +1651,8 @@ function view(next){
  edges.visible=detail
  solid.polygonOffset=detail;solid.polygonOffsetFactor=1;solid.polygonOffsetUnits=1
  uniforms.clay.value=detail||mode==='model'?1:0
- guided=!mode
+ tour.enter(!mode,time)
+ historyReady=false
  orbit.minDistance=detail?.5:wet?4.8:9
  orbit.maxDistance=detail?6:wet?11:26
  orbit.minAzimuthAngle=detail?-.05:wet?-.95:-Infinity
@@ -1265,9 +1668,9 @@ function view(next){
    orbit.target.set(0,3.93,1.835);camera.position.set(.64,4.82,5.22)
  }else if(mode==='rocks'){
    orbit.minDistance=4.42;orbit.maxDistance=8
-   orbit.minAzimuthAngle=.29;orbit.maxAzimuthAngle=.65
-   orbit.minPolarAngle=1.21;orbit.maxPolarAngle=1.53
-   orbit.target.set(-23,.4,-24);camera.position.set(-21,1.15,-20)
+   orbit.minAzimuthAngle=.61;orbit.maxAzimuthAngle=1.36
+   orbit.minPolarAngle=1.21;orbit.maxPolarAngle=1.39
+   orbit.target.set(-21.57,0.59,-14.2);camera.position.set(-15.66,2.47,-10.57)
  }else if(wet){
    orbit.target.set(0,.48,2);camera.position.set(2,1,7)
  }else{
@@ -1285,7 +1688,7 @@ function render(now){
    refine=!moving||full
    resize()
  }
- if(!moving&&!dirty)return
+ if(!moving&&!dirty&&!tour.moving)return
  uniforms.blendPrior.value=Number(historyReady&&moving&&previous>0&&now-previous<100&&!refine)
  if(moving && previous && !full){
    if(++sampled===1)since=now
@@ -1298,19 +1701,13 @@ function render(now){
      sampled=0
    }
  }else sampled=0
- if(moving&&previous)time=sound.clock()??(time+(now-previous)*.001)%16
+ const priorTime=time
+ if(moving&&previous)time=sound.clock()??(time+(now-previous)*.001)%orbitDuration
+ const elapsed=(time-priorTime+orbitDuration)%orbitDuration
  previous=now;dirty=false
- const phase=time*PI/8
+ const phase=worldTime(time)*PI/8
  uniforms.phase.value=uniforms.clay.value?0:phase
- if(guided){
-   const a=.433+.275*sin(phase)
-   const distance=17.98+.58*(1-cos(phase))
-   const rise=1.03+1.16*sin(phase*2)
-   const radius=sqrt(distance*distance-rise*rise)
-   orbit.target.x=camera.aspect<1.15?0:-.34
-   camera.position.set(radius*sin(a)+orbit.target.x,3.12+rise,radius*cos(a))
-   camera.lookAt(orbit.target)
- }
+ tour.update(elapsed,now)
  if(mode==='jewel'){
    // Track the mounted setting as the head rises and turns.
    const angle=.16*sin(phase)+.036*sin(phase*2)
@@ -1320,7 +1717,7 @@ function render(now){
    camera.position.add(orbit.target)
    camera.lookAt(orbit.target)
  }
- const fov=mode==='edges'?32:mode==='wet'?21:30.4
+ const fov=mode==='edges'?32:mode==='wet'?21:30.7
  const fit=mode==='edges'?1:mode==='wet'?1.15:1.245
  camera.updateMatrixWorld()
  let slope=Math.tan(fov*PI/360)*max(1,fit/camera.aspect)
@@ -1342,8 +1739,9 @@ function render(now){
  }
  historyReady=!refine
  canvas.dataset.time=time.toFixed(4)
+ canvas.dataset.orbit=tour.time.toFixed(4)
 }
-orbit.addEventListener('start',()=>{guided=false})
+
 canvas.addEventListener('dblclick',()=>{playing=!playing;previous=0;sound.sync()})
 orbit.addEventListener('change',()=>{dirty=true})
 addEventListener('resize',resize)
@@ -1356,9 +1754,9 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyR')view('rocks')
  if(e.code==='KeyJ')view('jewel')
  if(e.code==='KeyW')view('wet')
- if(e.code==='Escape'){playing=true;view('')}
+ if(e.code==='Escape'){playing=true;time=0;view('');sound.sync(true)}
 })
 resize()
-view(location.hash==='#jewel'?'jewel':location.hash==='#triangles'?'edges':location.hash==='#model'?'model':'')
+view(location.hash==='#rocks'?'rocks':location.hash==='#jewel'?'jewel':location.hash==='#triangles'?'edges':location.hash==='#model'?'model':'')
 requestAnimationFrame(render)
 </script></body></html>

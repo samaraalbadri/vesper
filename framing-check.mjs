@@ -1,3 +1,4 @@
+import {orbitShot,worldTime,orbitDuration} from './orbit.mjs'
 import * as T from 'three'
 import {readFileSync} from 'node:fs'
 const demo=readFileSync('demo.mjs','utf8')
@@ -16,11 +17,19 @@ const a=Float32Array.from(corners)
 function check(mode,aspect,count){
  let mx=0,my=0,inspected=0,worst=0
  for(let i=0;i<count;i++){
-   const t=i/count*2*PI
+   const seconds=i*orbitDuration/count
+   const t=(mode==='tour'||mode==='guided')?worldTime(seconds)*PI/8:i/count*2*PI
    const angle=.16*sin(t)+.036*sin(t*2)
    const lift=.115+.114*sin(t*2)+.029*sin(3*t)
    let target; const cam=new T.PerspectiveCamera(30.4,aspect,.04,220)
-   if(mode==='demo'){
+   if(mode==='tour'||mode==='guided'){
+    const shot=orbitShot(seconds,aspect)
+    cam.position.fromArray(shot)
+    const aim=new T.Vector3().fromArray(shot,3)
+    cam.lookAt(aim)
+    if(mode==='guided')target=aim
+    cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(shot[6]*PI/360)*max(1,1.245/aspect)))
+   }else if(mode==='demo'){
     const s=i/24
     if(s>=4.5&&s<12.5)continue
     const p=pose(s)
@@ -28,10 +37,7 @@ function check(mode,aspect,count){
     cam.lookAt(new T.Vector3().fromArray(p,3))
     cam.fov=p[6]
    }else{
-    const guided=mode==='guided'
-    const az=guided?.433+.275*sin(t):t
-    const r=guided?17.98+.58*(1-cos(t)):17.98
-    const h=guided?1.03+1.16*sin(t*2):r*cos(Number(mode))
+    const az=t,r=17.98,h=r*cos(Number(mode))
     const radius=sqrt(r*r-h*h)
     const center=aspect<1.15?0:-.34
     cam.position.set(radius*sin(az)+center,3.12+h,radius*cos(az))
@@ -56,8 +62,17 @@ function check(mode,aspect,count){
  }
  console.log(mode,aspect,inspected,mx.toFixed(4),my.toFixed(4),'at',worst)
 }
+// The position, aim and first derivative must agree on both sides of the cut.
+for(const aspect of [390/844,1.2,1.5,16/9]){
+ for(const dt of [0,-.001,.001]){
+   const first=orbitShot(dt,aspect),last=orbitShot(orbitDuration+dt,aspect)
+   if(first.some((v,i)=>abs(v-last[i])>1e-8))throw Error('Orbit does not loop')
+ }
+}
+if(worldTime(0)!==worldTime(orbitDuration))throw Error('Motion does not loop')
 check('demo',1.5,480)
-for(const ar of [390/844,1.2,1.5,16/9])check('guided',ar,384)
+check('tour',1.5,orbitDuration*24)
+for(const ar of [390/844,1.2,1.5,16/9])check('guided',ar,orbitDuration*24)
 for(const el of [.07,.55,1,1.4,1.65])check(el,1.2,72)
 
 

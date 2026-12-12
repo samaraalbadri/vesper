@@ -293,34 +293,118 @@ export function sculpt(preview=false){
   }
  }
  parent=scene
- // Fractured outcrops stand in groups on the outer shelf.
- for(let i=0;i<46;i++){
-   let a=tau*(i+.4*random())/46,d=26+random()*33,h=1+random()**2*6.1
-   if(cos(a)>.36)d+=9
-   for(let k=0;k<9;k++){
-     const x=d*sin(a)+(random()-.5)*7,z=d*cos(a)+(random()-.5)*7
-     const r=.51+random()*2.3,l=h*(.24+random()*.76),sl=.48-random()*.84
-     // Closed, tapered columns. Construct horizontal sections first and
-     // shear the entire rock once so that adjacent strata cannot fold over.
-     const tilt=.137*sin(x*4.7),dip=.11*cos(z*2.1),lean=sl*.48
-     const sides=5+(k%3),base=1.45,shoulder=.795+.095*sin(x+z)
-     surface(6,preview?19:26,preview?21:35,(u,t)=>{
-       const b=tau*u,dx=sin(b),dz=cos(b)
-       const y=min(1,t/.95)
-       const cap=step(shoulder,1,t)
-       const face=cos(PI/sides)/cos(Math.atan2(sin(sides*b+x),cos(sides*b+x))/sides)
-       const strata=sin(tau*(t*2.47+.118*dx+.091*dz+sin(z)))
-       const grain=noise(x+dx*1.86,z+dz*1.86,2.61*t)
-       const chisels=.053*noise(dx*4+x,dz*4+z,t*5.1)
-       const mass=1-.273*t+.048*strata+.117*grain+chisels+.079*sin(3*b+x)
-       const rad=r*face*mass*(1-.68*cap)*(1-step(.958,1,t))*step(0,.062,t)
-       const height=-base+y*(l+base)
-       const localX=dx*rad,localZ=dz*rad
-       const Y=height+tilt*localX+dip*localZ
-       return V(x+localX+lean*(Y+base),Y,z+localZ)
-     })
+ // The old shelf used 46 groups of nine boulders. Keep the subsequent
+ // particle and clinker seed independent of the tessellation of the basin.
+ for(let i=0;i<46*(3+9*5);i++)random()
+ const landscapeSeed=seed
+ seed=7137
+ // Serrated caldera in two depth bands. Each is a single wrapped surface
+ // with both edges buried below the deepest possible trough.
+ for(let band=0;band<2;band++){
+   const radius=band?89:56,spread=band?18:12
+   const peaks=band?[
+     [-2.98,17,.19],[-2.04,23,.21],[-1.65,12,.17],[-1.37,16,.22],
+     [-.68,22,.19],[-.51,15,.19],[-.03,12,.24],[.46,19,.22],
+     [1.21,26,.265],[1.49,13,.17],[2.03,16,.15],[2.62,21,.24],[2.92,12,.13]
+   ]:[[-3.09,8,.23],[-2.22,7,.13],[-1.84,11,.16],[-1.05,8,.21],
+     [-.48,10,.27],[.24,7,.18],[.83,11,.17],[1.68,8,.21],[2.39,9,.22],[2.79,6,.14]]
+   const cols=preview?1152:2016,rows=preview?52:92
+   const crags=surface(6,cols,rows,(u,t)=>{
+     const a=tau*u,dx=sin(a),dz=cos(a),v=t*2-1
+     const r=radius+v*spread, x=r*dx,z=r*dz
+     const fold=noise(x*.061,band+4,z*.061),w=v+.13*fold
+     const theta=a+.037*w+.019*noise(x*.093,7,z*.093)
+     let crest=0
+     for(const [center,h,width] of peaks){
+       const along=2*sin(.5*(theta-center))/width
+       crest=max(crest,h*pow(max(0,1-sqrt(along*along+w*w*.91)),1.18))
+     }
+     const grain=abs(noise(x*.166+fold*.58,2,z*.166))
+     const filigree=abs(noise(x*.426,4,z*.37))+.46*abs(noise(x*.91,5,z*.73))
+     const window=step(0,.24,t)*step(1,.78,t)
+     const bulk=(band?5.3:3.35)+crest+fold*1.62-1.31*abs(v)
+     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree)
+     return V(x,y,z)
+   })
+   crags.name='Caldera rim'
+ }
+ // A broad angular foot supports a chipped, raked crest. Horizontal
+ // sections shrink monotonically at the cap, independent of surface wear.
+ function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false){
+   const px=d*sin(a),pz=d*cos(a),angle=a+azimuth
+   const sides=5+Math.floor(random()*3),twist=random()*tau
+   const rise=h+1.6
+   const count=channel?158:h>4?51:21,levels=channel?143:h>4?44:19
+   const rock=surface(6,preview?count:Math.ceil(count*1.6),preview?levels:Math.ceil(levels*1.75),(u,t)=>{
+     const b=u*tau,dx=sin(b),dz=cos(b)
+     const facet=b*sides+twist
+     const polygon=cos(PI/sides)/cos(Math.atan2(sin(facet),cos(facet))/sides)
+     const f=noise(px+dx*2.32,pz+dz*2.32,t*1.48)
+     const flake=noise(px+dx*6,pz+dz*6,t*5.4)
+     const bed=abs(sin(13*t+.37*dx+f*.39+twist))
+     const taper=h>3&&!channel?(1-t)*(1+(.49+.57*cos(twist))*t)+.113*step(.25,.61,t)*step(1,.65,t):1-cap*t-(1-cap)*pow(t,channel?21:8)
+     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))
+     const fault=h>3&&!channel?.114*step(.77,.71,t)*step(.49,.54,t)+.089*step(.31,.28,t):0
+     const scale=polygon*(taper+fault)*edge*step(0,.063,t)
+     const notch=channel?.17*bell(dx*4)*step(.21,.9,-dz):0
+     // Preserve ordered sections across the molten apron, including
+     // its steep sides. This prevents a narrow fold at the bank.
+     const flowFace=channel?step(.34,.87,-dz):0
+     const x=width*dx*(scale*(1-flowFace)+taper*step(0,.063,t)*flowFace)
+     let z=depth*dz*scale*(1-notch)
+     const y=rise*t-1.6
+     if(channel&&dz<0){
+       // Extrude a rounded, flaring tongue from the same cliff grid.
+       // It rolls out into the lake below the lowest trough.
+       const apron=step(1.08,-.38,y)
+       const off=x+.145*sin((h-y)*1.53+a)+.22*sin(.72*(h-y))
+       const sheet=bell(off/(.52+.82*apron))*step(0,.65,-dz)*step(0,.09,t)*step(1,.92,t)
+       const flow=-3.21-.14*sin(2*y+a)-1.74*apron-.074*flake
+       z=z*(1-flowFace)+flowFace*depth*dz*taper*(.795+.039*flake)*step(0,.063,t)
+       z+=min(0,flow-z)*sheet
+     }
+     const ax=x+rake*y
+     // A shear across the complete block preserves horizontal section order.
+     const ledge=channel?0:(.14+.16*sin(twist))*ax+.17*z
+     return V(px+ax*cos(angle)+z*sin(angle),y+ledge,pz-ax*sin(angle)+z*cos(angle))
+   })
+   rock.name=channel?'Spillway':'Basalt'
+ }
+ // Steep molten spillways share their banks' actual surface. The opening
+ // faces the setting sun through a saddle between the first two groups.
+ for(const [a,d,h] of [[-2.154,29,6.15],[-.36,32,4.35],[1.76,30,5.5]]){
+   basalt(a,d,a>0?3.9:4.6,4.1,h,0,a>0?.46:.21,0,true)
+   for(const side of [-1,1]){
+     basalt(a+side*.117,d+.9,3.2,3.6,h*(a===-.36?(side<0?1.7:1.19):side<0?.54:1.58),.21*side,.49,.05)
+     basalt(a+side*.16,d-1.2,2.6,2.5,h*.62,.39*side,.71,.29)
    }
  }
+ for(const [a,d,h,rake] of [[3.026,32,8.9,-.35],[2.61,40,4,-.62],[2.27,29,6,.33],
+   [1.19,39,7,-.41],[.72,31,11,.46],[.04,36,5,-.29],[-.94,33,8,-.52],
+   [-1.53,29,6,.36],[-2.78,40,3,-.51]]){
+   for(let k=-3;k<=3;k++){
+     const size=k===0?1:(.44+.51*random())*(1-.115*abs(k))
+     basalt(a+k*.056,d+random()*4-2,2.85*size+1,2.3+random()*1.5,
+       h*size,rake*(.25+random()*1.18)*(k===2?-.48:1.),.62+.29*random(),random()*.76-.38)
+   }
+ }
+ for(let i=0;i<118;i++){
+   const a=tau*random(),d=26.5+random()*19
+   if(cos(a+2.154)>.975||cos(a+.36)>.975||cos(a-1.76)>.975)continue
+   const w=1.15+random()*3.43
+   basalt(a,d,w,1.45+random()*2.16,.18+random()**2*1.95,.32,.17,random()*1.36)
+ }
+ // Thin overlapping benches of recently solidified lava at the feet of
+ // the tilted dikes. Keep the central line of each molten channel open.
+ for(const a of [-2.154,-.36,1.76,3.026,.72,-.94]){
+   const d=a===-.36?32:a===3.026?32:a===.72?31:a===-.94?33:a===1.76?30:29
+   for(let k=0;k<23;k++){
+     const dir=k%2?1:-1
+     const x=2.75+random()*5.8
+     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21)
+   }
+ }
+ seed=landscapeSeed
  const N=preview?326:894
  surface(5,N,N,(u,v)=>{
    const warp=t=>{let x=t*2-1;return x*11+pow(x,9)*103}

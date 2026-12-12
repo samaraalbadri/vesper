@@ -36,8 +36,9 @@ export function soundscape(snapshot) {
         v.buffer = buffer
         v.loop = true
         v.loopEnd = 16
+        v.playbackRate.value = 16/15
         v.connect(gains[i]).connect(master)
-        v.start(when,time)
+        v.start(when,time*16/15%16)
         return v
       })
       current = {master, voices, gains, when, time}
@@ -74,7 +75,7 @@ export function soundscape(snapshot) {
     sync,
     clock() {
       if (!current) return null
-      return (current.time+Math.max(0,context.currentTime-current.when))%16
+      return (current.time+Math.max(0,context.currentTime-current.when))%30
     }
   }
 }

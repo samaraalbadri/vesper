@@ -11,22 +11,27 @@ body{height:100dvh;margin:0;background:#140c10;color:#ffedd8;overflow:hidden;fon
 canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
 [hidden]{display:none}
-</style>
+html{scrollbar-width:none;overscroll-behavior:none}html::-webkit-scrollbar{display:none}
+html.touring body{height:600svh;overflow:visible}
+html.touring canvas{position:fixed;inset:0;height:100dvh;touch-action:pan-y}</style>
 <script type="importmap">{"imports":{"three":"/three.js"}}</script>
 </head>
 <body>
+<div id="stage" style="position:fixed;inset:0">
 <canvas id="traced" aria-label="Metal 4 path-traced 3D scene"></canvas>
 <canvas id="model" hidden aria-label="Three.js mesh inspection"></canvas>
+</div>
 <script type="module">
+import {createTour,worldTime,orbitDuration} from '/orbit.mjs'
 import {soundscape} from '/sound.mjs'
 import * as THREE from 'three'
 import {OrbitControls} from '/orbit.js'
 const $=s=>document.querySelector(s), canvas=$('#traced'), model=$('#model'),ctx=canvas.getContext('2d',{alpha:false})
 const camera=new THREE.PerspectiveCamera(29.4,1,.04,220)
-const orbit=new OrbitControls(camera,document.body)
+const orbit=new OrbitControls(camera,$('#stage'))
 orbit.enablePan=false
 orbit.minDistance=8.8
-orbit.maxDistance=19.6
+orbit.maxDistance=26
 orbit.maxPolarAngle=Math.PI/2+.092
 orbit.minPolarAngle=.055
 orbit.rotateSpeed=.68
@@ -35,11 +40,12 @@ let edges,detail=false,renderer,geometry,clay=false,seq=0,dirty=false,busy=false
 const bounds=new Float32Array(await (await fetch('/bounds')).arrayBuffer())
 // Only a deliberate zoom may crop the monument. Compute the field needed at
 // home distance for this orientation, retaining the user's dolly offset.
-let time=0,playing=true,guided=true,last=0,cap=1024,pending,macro=false,jewel=false
-const sound=soundscape(()=>({time,playing:playing&&!clay,close:macro}))
+let time=0,playing=true,last=0,cap=1024,pending,macro=false,jewel=false,rocks=false
+const sound=soundscape(()=>({time,playing:playing&&!clay,close:macro||rocks}))
 const eye=new THREE.PerspectiveCamera()
-function fit(){
- const phase=time*Math.PI/8
+const tour=createTour(camera,orbit,changed)
+function fit(elapsed=0){
+ const phase=worldTime(time)*Math.PI/8
  if(jewel){
    const angle=.16*Math.sin(phase)+.036*Math.sin(phase*2)
    const lift=.115+.114*Math.sin(phase*2)+.029*Math.sin(phase*3)
@@ -48,18 +54,11 @@ function fit(){
    camera.position.add(orbit.target)
    camera.lookAt(orbit.target)
  }
+ tour.update(elapsed)
  eye.copy(camera)
- if(guided){
-   const pos=eye.position.sub(orbit.target)
-   pos.applyAxisAngle(new THREE.Vector3(0,1,0),.275*Math.sin(phase))
-   pos.y+=1.16*Math.sin(phase*2)
-   pos.normalize().multiplyScalar(17.98+.58*(1-Math.cos(phase)))
-   pos.add(orbit.target)
-   eye.lookAt(orbit.target)
- }
  eye.updateMatrixWorld()
  if(detail){eye.fov=32;eye.updateProjectionMatrix();return}
- if(jewel){
+ if(jewel||rocks){
    eye.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(30.4*Math.PI/360)*Math.max(1,1.245/eye.aspect)))
    eye.updateProjectionMatrix()
    return
@@ -74,8 +73,8 @@ function fit(){
  placement.setPosition(0,.115+.114*Math.sin(phase*2)+.029*Math.sin(3*phase),0)
  const a=eye.matrixWorldInverse.clone().multiply(placement).elements
 
- const shift=17.92-eye.position.distanceTo(orbit.target)
- let slope=Math.tan(29.4*Math.PI/360)
+ const shift=Math.max(0,17.98-eye.position.distanceTo(orbit.target))
+ let slope=Math.tan(30.7*Math.PI/360)*Math.max(1,1.245/camera.aspect)
  for(let i=0;i<bounds.length;i+=6){
   const x=(bounds[i]+bounds[i+3])/2,y=(bounds[i+1]+bounds[i+4])/2,z=(bounds[i+2]+bounds[i+5])/2
   const u=(bounds[i+3]-bounds[i])/2,v=(bounds[i+4]-bounds[i+1])/2,w=(bounds[i+5]-bounds[i+2])/2
@@ -89,13 +88,14 @@ function fit(){
 }
 function resize(){
  camera.aspect=innerWidth/innerHeight
- if(!jewel)orbit.target.x=detail?.76:macro||camera.aspect<1.15?0:-.34;camera.lookAt(orbit.target)
+ if(detail)orbit.target.x=.76
+ camera.lookAt(orbit.target)
  camera.updateProjectionMatrix()
  renderer?.setSize(innerWidth,innerHeight,false)
  changed()
 }
 function reset(){
- time=0;guided=true;last=0;macro=false;jewel=false;detail=false;orbit.minPolarAngle=.055;orbit.maxDistance=19.6;sound.sync(true);orbit.minAzimuthAngle=-Infinity;orbit.maxAzimuthAngle=Infinity;orbit.minDistance=8.8;orbit.maxPolarAngle=Math.PI/2+.092
+ time=0;tour.enter(true,time);last=0;rocks=false;macro=false;jewel=false;detail=false;orbit.minPolarAngle=.055;orbit.maxDistance=26;sound.sync(true);orbit.minAzimuthAngle=-Infinity;orbit.maxAzimuthAngle=Infinity;orbit.minDistance=8.8;orbit.maxPolarAngle=Math.PI/2+.092
  camera.position.set(7.2,4.15,16.3)
  orbit.target.set(camera.aspect<1.15?0:-.34,3.12,0)
  orbit.update()
@@ -166,7 +166,7 @@ function dimensions(cap){
  return [Math.max(1,Math.round(innerWidth*scale)),Math.max(1,Math.round(innerHeight*scale))]
 }
 async function frame(w,h,s){
- const a=[w,h,s,...eye.position.toArray(),...orbit.target.toArray(),eye.fov,.016,time]
+ const a=[w,h,s,...eye.position.toArray(),...orbit.target.toArray(),eye.fov,.016,worldTime(time)]
  const signal=(s===12||s===64)?(pending=new AbortController()).signal:undefined
  const result=await fetch('/frame',{signal,method:'POST',headers:{'X-Vesper':'1'},body:a.join(',')})
  if(!result.ok)throw Error('Frame '+result.status)
@@ -176,8 +176,9 @@ async function draw(){
  if(clay||busy||!dirty)return
  busy=true;dirty=false
  const now=performance.now()
- if(playing&&last)time=sound.clock()??(time+Math.min(.09,(now-last)*.001))%16
- last=now;fit()
+ const before=time
+ if(playing&&last)time=sound.clock()??(time+(now-last)*.001)%orbitDuration
+ last=now;fit((time-before+orbitDuration)%orbitDuration)
  const token=seq,k=stage,s=[2,12,64][k],[w,h]=dimensions([cap,1250,2048][k])
  try{
   const response=await frame(w,h,s)
@@ -189,33 +190,35 @@ async function draw(){
    canvas.dataset.samples=s
    canvas.dataset.pose=eye.position.toArray().join(',')
   }
-  if(!playing&&token===seq&&!clay&&k<2){
+  if(!playing&&!tour.moving&&token===seq&&!clay&&k<2){
    schedule=setTimeout(()=>{stage=k+1;dirty=true;draw()},k===0?105:390)
   }
  }catch(e){if(e.name!=="AbortError"){fail(e);await new Promise(resolve=>setTimeout(resolve,500))}}
  finally{
    pending=undefined
    busy=false
-   if(playing&&!document.hidden)dirty=true
+   if((playing||tour.moving)&&!document.hidden)dirty=true
    if(dirty&&!clay)draw()
  }
 }
-function release(){
- if(guided){
-  guided=false
-  camera.position.copy(eye.position)
-  camera.lookAt(orbit.target)
-  orbit.update()
- }
-}
-orbit.addEventListener('start',release)
 document.addEventListener('visibilitychange',()=>{sound.sync();if(!document.hidden){last=0;changed()}})
 window.addEventListener('keydown',async e=>{
  if(e.repeat)return
  if(e.code==='Space'&&!clay){e.preventDefault();playing=!playing;last=0;changed()}
+ if(e.code==='KeyR'){
+   if(rocks){reset();return}
+   if(clay)playing=true
+   tour.enter(false,time);clay=detail=macro=jewel=false;rocks=true
+   orbit.minDistance=4.42;orbit.maxDistance=8
+   orbit.minAzimuthAngle=.61;orbit.maxAzimuthAngle=1.36
+   orbit.minPolarAngle=1.21;orbit.maxPolarAngle=1.39
+   orbit.target.set(-21.57,.59,-14.2);camera.position.set(-15.66,2.47,-10.57)
+   orbit.update();changed();return
+ }
+ if(rocks&&['KeyJ','KeyT','KeyW','KeyM'].includes(e.code))reset()
  if(e.code==='KeyJ'){
    if(jewel){reset();return}
-   clay=detail=guided=macro=false;jewel=true
+   tour.enter(false,time);clay=detail=macro=false;jewel=true
    camera.position.set(.64,4.82,5.22);orbit.target.set(0,3.93,1.835)
    orbit.minDistance=3.13;orbit.maxDistance=6.2
    orbit.minAzimuthAngle=-.98;orbit.maxAzimuthAngle=.98
@@ -225,7 +228,7 @@ window.addEventListener('keydown',async e=>{
  if(jewel&&['KeyT','KeyW','KeyM'].includes(e.code))reset()
  if(e.code==='KeyT'){
    if(detail){clay=false;playing=true;reset();return}
-   detail=clay=true;macro=guided=playing=false
+   detail=clay=true;tour.enter(false,time);macro=playing=false
    orbit.minDistance=.5;orbit.maxDistance=6;orbit.minAzimuthAngle=-.05;orbit.maxAzimuthAngle=.91
    orbit.minPolarAngle=.84;orbit.maxPolarAngle=1.93
    camera.position.set(1.28,2.75,3.61);orbit.target.set(.76,2.43,1.91)
@@ -234,13 +237,13 @@ window.addEventListener('keydown',async e=>{
  if(detail&&['KeyW','KeyM'].includes(e.code)){clay=false;playing=true;reset()}
  if(e.key.toLowerCase()==='w'){
   if(macro){reset();return}
-  macro=true;guided=false;clay=false
+  macro=true;tour.enter(false,time);clay=false
   camera.position.set(2,1,7);orbit.target.set(0,.48,2)
   orbit.minAzimuthAngle=-.92;orbit.maxAzimuthAngle=.92;orbit.minDistance=4.8;orbit.maxPolarAngle=Math.PI/2-.03
   orbit.update();changed()
  }
  if(e.key==='Escape'){clay=false;playing=true;reset()}
- if(e.key.toLowerCase()==='m'){if(macro)reset();release();clay=!clay;playing=!clay;last=0;changed()}
+ if(e.key.toLowerCase()==='m'){if(macro)reset();clay=!clay;playing=!clay;tour.enter(!clay,time);last=0;changed()}
  if(e.key.toLowerCase()==='s'&&!clay){
   const dims=dimensions(3840),factor=Math.min(1,Math.sqrt(10240000/(dims[0]*dims[1])))
   const result=await frame(...dims.map(n=>Math.floor(n*factor)),128)
