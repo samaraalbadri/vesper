@@ -323,7 +323,12 @@ export function sculpt(preview=false){
      const filigree=abs(noise(x*.426,4,z*.37))+.46*abs(noise(x*.91,5,z*.73))
      const window=step(0,.24,t)*step(1,.78,t)
      const bulk=(band?5.3:3.35)+crest+fold*1.62-1.31*abs(v)
-     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree)
+     // Faults run from ridge to foot. Long grooves and localized breaks
+     // vary their width down the flanks without moving the main divide.
+     const rut=abs(noise(dx*63+.81*fold,dz*63+.92*fold,3*w))
+     const slip=abs(noise(x*.74,4.2,z*.71))
+     const gouge=(rut-.33)*.127+(slip-.34)*.064
+     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree-gouge*step(.5,6,crest)*step(0,.25,abs(w)+grain))
      return V(x,y,z)
    })
    crags.name='Caldera rim'

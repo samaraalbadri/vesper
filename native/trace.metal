@@ -179,10 +179,10 @@ float3 cascade(float3 p,float a,float d,float h,float clock){
 // Radiating melt channels follow sloping stone. Select the summit in this
 // sector, then branch the flow down either side of the same ridge.
 float3 mountainFire(float3 p,float clock){
- float3 peak=p.x<0.f?(p.z< -63.f?float3(-14.38f,20.02f,-87.13f):p.z<0.f?float3(-78.94f,27.79f,-41.10f):
-   p.z<43.f?float3(-87.47f,20.41f,16.41f):float3(-57.34f,25.78f,69.87f)):
-   (p.z< -61.f?float3(43.66f,25.71f,-77.56f):p.z<0.f?float3(81.06f,19.08f,-39.98f):
-   p.z<58.f?float3(83.94f,30.33f,31.59f):float3(40.55f,21.96f,80.01f));
+ float3 peak=p.x<0.f?(p.z< -63.f?float3(-15.21f,20.13f,-86.95f):p.z<0.f?float3(-78.88f,27.87f,-41.22f):
+   p.z<43.f?float3(-87.60f,20.55f,16.79f):float3(-57.08f,26.18f,69.44f)):
+   (p.z< -61.f?float3(44.38f,26.34f,-77.14f):p.z<0.f?float3(81.26f,18.50f,-39.76f):
+   p.z<58.f?float3(83.96f,30.23f,31.67f):float3(40.33f,22.84f,79.73f));
  float2 offset=p.xz-peak.xz;
  float r=length(offset),drop=max(0.f,peak.y-p.y);
  float heat=(1.f-smoothstep(6.f,17.f,r))*(1.f-smoothstep(.34,.91,drop/peak.y));
@@ -197,19 +197,29 @@ float3 mountainFire(float3 p,float clock){
  float across=dot(dir,float2(.89,.456))+.29*warp;
  float f=min(abs(across-.38),min(abs(across+.57),abs(across-.02-.023*drop)));
  float seam=min(min(rivuletA,rivuletB+.51*smoothstep(.1,.82,asym)),max(.0,f*r-.23*warp)+.75);
- float flow=.74+.18*sin(1.83f*drop-clock*7.f+3.f*warp)+.11*sin(drop*4.2f-clock*13.f);
- float rivulet=exp(-4.17f*seam)*flow*(.63+1.4f*warp);
- float mouth=exp(-1.21f*r-.43*drop)*(.88+.1*cos(clock*5.f));
- return heat*(float3(4.7f,.78,.07)*mouth+float3(5.14f,.541,.039)*rivulet+float3(.37,.032,.009)*exp(-.81*seam-.14*drop));
+ // A brittle crust breaks the channels into a few exposed ribbons
+ // and hot scabs. Use metre-scale features at the long lens.
+ float crust=fb(p*float3(1.27f,.87,1.27f)+warp,3);
+ float t=1.78f*drop-clock*7.f+4.2f*warp;
+ float width=.13+.19*smoothstep(.31,.71,crust);
+ float core=1.f-smoothstep(.02,width,seam+.094*(.48-crust));
+ float openRock=smoothstep(.27,.66,crust+.067*sin(t)+.27*warp);
+ float flow=(.86+.14*sin(t))*(.09+.91*openRock);
+ float mouth=exp(-1.91f*r-.53*drop)*(.81+.12*cos(clock*5.f))*(.28+crust);
+ float rim=exp(-3.24f*seam-.06*drop)*(.22+.82*crust);
+ return heat*(float3(3.6f,.67,.079)*mouth+float3(2.83f,.394,.041)*core*flow+float3(.31,.026,.004)*rim);
 }
 float4 valley(float3 p,float depth,float clock){
- float haze=smoothstep(24.f,121.f,depth);
- float drift=fb(p*float3(.083,.21,.07)+float3(sin(clock),.26*cos(clock),cos(clock)),3);
- float steam=exp(-max(p.y,0.f)*(.23+.24*drift))*(.27+.84*drift);
- float extent=smoothstep(4.f,58.f,depth);
- float3 air=mix(float3(.159,.055,.076),float3(.378,.122,.086),haze);
- air+=float3(.54,.081,.008)*steam;
- return float4(air,min(.82,haze*.39+extent*(.021+.38*steam)));
+ // Attenuate distant ridges with the same ochre skylight. Keep
+ // the red steam concentrated at the water's edge.
+ float haze=smoothstep(23.f,126.f,depth);
+ float drift=fb(p*float3(.087,.205,.073)+float3(sin(clock),.26*cos(clock),cos(clock)),3);
+ float steam=exp(-max(p.y,0.f)*(.32+.29*drift))*(.24+.84*drift);
+ float extent=smoothstep(5.f,54.f,depth);
+ float mist=exp(-max(p.y-2.f,0.f)*.115)*(.27+.74*drift);
+ float3 air=mix(float3(.14,.041,.019),float3(.32,.108,.044),haze);
+ air+=float3(.48,.078,.009)*steam;
+ return float4(air,min(.78,haze*(.151+.16*mist)+extent*(.024+.39*steam+.14*mist)));
 }
 // One thermal field on both sides of the contact. Its coordinates remain
 // fixed to the basin while wave height and entrained clinker change.
@@ -313,20 +323,37 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,floa
      float flutes=fb(rock,4);
      float seams=abs(noise(rock*2.9f)-.47);
      float columns=abs(noise(rock*float3(1.95f,.44,1.95f))-.47);
-     float soot=(.21+.75*flutes+.61*smoothstep(.1,.48,seams))*(.37+1.27f*smoothstep(.03,.36,columns));
-     float facing=smoothstep(-.15,.84,n.y);
-     m.albedo=mix(float3(.011,.009,.021),float3(.087,.072,.096),facing*.39+flutes*.44)*soot;
-     m.albedo*=mix(.54,1.06f,smoothstep(.02,.15,seams))*(1.f-.71*recess);
+     // Oxidised basalt is almost neutral in shade. Inclined fractured
+     // strata catch the same bronze skylight as the metalwork.
+     float beddingPlane=p.y+.29*p.x+.16*p.z+.74*flutes;
+     float strata=abs(noise(float3(p.x*.55,beddingPlane*2.47f,p.z*.58))-.52);
+     float ribs=abs(noise(rock*float3(1.61f,.38,1.61f)+.59*flutes)-.54);
+     float shelf=smoothstep(.13,.37,ribs+.41*strata);
+     float soot=(.34+.65*flutes+.35*smoothstep(.03,.28,seams))*(.55+.69*shelf);
+     float facing=smoothstep(-.23,.84,n.y);
+     float fractureLight=(.23+.78*facing)*(.39+1.12f*flutes);
+     m.albedo=mix(float3(.015,.012,.011),float3(.118,.096,.082),clamp(.43*fractureLight,0.f,1.f))*soot;
+     m.albedo*=mix(.51,1.07f,smoothstep(.02,.16,seams))*(1.f-.79*recess);
      float closeUp=1.f-smoothstep(5.f,38.f,viewDist);
      m.albedo*=mix(1.f,.43+grit+.19*stria,closeUp);
-     bump=bump*(.19+.45*closeUp)+float3(flutes-.43,seams-.23,noise(rock*2.f)-.5)*.31;
-     m.rough=.71+.18*flutes-.19*exp(-abs(p.y)*1.82f);
-     m.emission+=float3(.166,.022,.004)*exp(-max(p.y,0.f)*.78)*(.39+flutes);
+     bump=bump*(.14+.5*closeUp)+float3(flutes-.43,strata-.19,ribs-.25)*.56;
+     m.rough=.72+.15*flutes-.19*exp(-abs(p.y)*1.82f);
+     // Narrow fracture faces trap light. Filter their finest relief
+     // before it falls below a pixel in the distant ridges.
+     float crack=abs(noise(rock*1.46f+.41*strata)-.47);
+     float cleave=exp(-16.f*crack)*smoothstep(.19,.63,flutes);
+     float flakes=fb(p*float3(1.81f,2.53f,1.52f)+.31*shelf,3);
+     float ash=smoothstep(.22,.71,flakes+.2*strata);
+     float strength=smoothstep(7.f,22.f,viewDist);
+     m.albedo*=mix(1.f,(.55+.72*ash)*(1.f-.72*cleave),strength);
+     bump+=strength*float3(flakes-.46,cleave-.19,strata-.21)*.38;
+     float bounceLight=exp(-max(p.y,0.f)*.77)*(.21+.94*flutes);
+     float dusk=smoothstep(1.4f,5.7f,p.y);
+     float ledge=smoothstep(.05,.98,dot(n,normalize(float3(-.82,.25,-.48))));
+     m.emission+=float3(.174,.029,.003)*bounceLight;
+     m.emission+=float3(.076,.022,.004)*ledge*soot*dusk*(.34+.91*ash)*(1.f-.84*cleave);
      if(range>70.f)m.emission+=mountainFire(p,clock);
      if(range<35.f){
-       float seamY=abs(p.y-1.42f+.79*noise(p*.79)+.19*noise(p*3.1f));
-       float splits=exp(-seamY*18.f)*smoothstep(.46,.71,flutes);
-       m.emission+=float3(1.85f,.135,.008)*splits;
        float3 melt=cascade(p,-2.154f,29.f,6.15f,clock)+cascade(p,-.36,32.f,4.35f,clock)+cascade(p,1.76f,30.f,5.5f,clock);
        float fluid=smoothstep(.09,.87,melt.r);
        bump*=1.f-.91*fluid;

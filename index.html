@@ -342,7 +342,12 @@ export function sculpt(preview=false){
      const filigree=abs(noise(x*.426,4,z*.37))+.46*abs(noise(x*.91,5,z*.73))
      const window=step(0,.24,t)*step(1,.78,t)
      const bulk=(band?5.3:3.35)+crest+fold*1.62-1.31*abs(v)
-     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree)
+     // Faults run from ridge to foot. Long grooves and localized breaks
+     // vary their width down the flanks without moving the main divide.
+     const rut=abs(noise(dx*63+.81*fold,dz*63+.92*fold,3*w))
+     const slip=abs(noise(x*.74,4.2,z*.71))
+     const gouge=(rut-.33)*.127+(slip-.34)*.064
+     const y=-2+window*bulk*(1.12-.24*grain-.111*filigree-gouge*step(.5,6,crest)*step(0,.25,abs(w)+grain))
      return V(x,y,z)
    })
    crags.name='Caldera rim'
@@ -824,10 +829,10 @@ vec3 cascade(vec3 p,float a,float d,float h,float clock){
 // Radiating melt channels follow sloping stone. Select the summit in this
 // sector, then branch the flow down either side of the same ridge.
 vec3 mountainFire(vec3 p,float clock){
- vec3 peak=p.x<0.?(p.z< -63.?vec3(-14.38,20.02,-87.13):p.z<0.?vec3(-78.94,27.79,-41.10):
-   p.z<43.?vec3(-87.47,20.41,16.41):vec3(-57.34,25.78,69.87)):
-   (p.z< -61.?vec3(43.66,25.71,-77.56):p.z<0.?vec3(81.06,19.08,-39.98):
-   p.z<58.?vec3(83.94,30.33,31.59):vec3(40.55,21.96,80.01));
+ vec3 peak=p.x<0.?(p.z< -63.?vec3(-15.21,20.13,-86.95):p.z<0.?vec3(-78.88,27.87,-41.22):
+   p.z<43.?vec3(-87.60,20.55,16.79):vec3(-57.08,26.18,69.44)):
+   (p.z< -61.?vec3(44.38,26.34,-77.14):p.z<0.?vec3(81.26,18.50,-39.76):
+   p.z<58.?vec3(83.96,30.23,31.67):vec3(40.33,22.84,79.73));
  vec2 offset=p.xz-peak.xz;
  float r=length(offset),drop=max(0.,peak.y-p.y);
  float heat=(1.-smoothstep(6.,17.,r))*(1.-smoothstep(.34,.91,drop/peak.y));
@@ -842,19 +847,29 @@ vec3 mountainFire(vec3 p,float clock){
  float across=dot(dir,vec2(.89,.456))+.29*warp;
  float f=min(abs(across-.38),min(abs(across+.57),abs(across-.02-.023*drop)));
  float seam=min(min(rivuletA,rivuletB+.51*smoothstep(.1,.82,asym)),max(.0,f*r-.23*warp)+.75);
- float flow=.74+.18*sin(1.83*drop-clock*7.+3.*warp)+.11*sin(drop*4.2-clock*13.);
- float rivulet=exp(-4.17*seam)*flow*(.63+1.4*warp);
- float mouth=exp(-1.21*r-.43*drop)*(.88+.1*cos(clock*5.));
- return heat*(vec3(4.7,.78,.07)*mouth+vec3(5.14,.541,.039)*rivulet+vec3(.37,.032,.009)*exp(-.81*seam-.14*drop));
+ // A brittle crust breaks the channels into a few exposed ribbons
+ // and hot scabs. Use metre-scale features at the long lens.
+ float crust=fb(p*vec3(1.27,.87,1.27)+warp,3);
+ float t=1.78*drop-clock*7.+4.2*warp;
+ float width=.13+.19*smoothstep(.31,.71,crust);
+ float core=1.-smoothstep(.02,width,seam+.094*(.48-crust));
+ float openRock=smoothstep(.27,.66,crust+.067*sin(t)+.27*warp);
+ float flow=(.86+.14*sin(t))*(.09+.91*openRock);
+ float mouth=exp(-1.91*r-.53*drop)*(.81+.12*cos(clock*5.))*(.28+crust);
+ float rim=exp(-3.24*seam-.06*drop)*(.22+.82*crust);
+ return heat*(vec3(3.6,.67,.079)*mouth+vec3(2.83,.394,.041)*core*flow+vec3(.31,.026,.004)*rim);
 }
 vec4 valley(vec3 p,float depth,float clock){
- float haze=smoothstep(24.,121.,depth);
- float drift=fb(p*vec3(.083,.21,.07)+vec3(sin(clock),.26*cos(clock),cos(clock)),3);
- float steam=exp(-max(p.y,0.)*(.23+.24*drift))*(.27+.84*drift);
- float extent=smoothstep(4.,58.,depth);
- vec3 air=mix(vec3(.159,.055,.076),vec3(.378,.122,.086),haze);
- air+=vec3(.54,.081,.008)*steam;
- return vec4(air,min(.82,haze*.39+extent*(.021+.38*steam)));
+ // Attenuate distant ridges with the same ochre skylight. Keep
+ // the red steam concentrated at the water's edge.
+ float haze=smoothstep(23.,126.,depth);
+ float drift=fb(p*vec3(.087,.205,.073)+vec3(sin(clock),.26*cos(clock),cos(clock)),3);
+ float steam=exp(-max(p.y,0.)*(.32+.29*drift))*(.24+.84*drift);
+ float extent=smoothstep(5.,54.,depth);
+ float mist=exp(-max(p.y-2.,0.)*.115)*(.27+.74*drift);
+ vec3 air=mix(vec3(.14,.041,.019),vec3(.32,.108,.044),haze);
+ air+=vec3(.48,.078,.009)*steam;
+ return vec4(air,min(.78,haze*(.151+.16*mist)+extent*(.024+.39*steam+.14*mist)));
 }
 // One thermal field on both sides of the contact. Its coordinates remain
 // fixed to the basin while wave height and entrained clinker change.
@@ -958,20 +973,37 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock,float view
      float flutes=fb(rock,4);
      float seams=abs(noise(rock*2.9)-.47);
      float columns=abs(noise(rock*vec3(1.95,.44,1.95))-.47);
-     float soot=(.21+.75*flutes+.61*smoothstep(.1,.48,seams))*(.37+1.27*smoothstep(.03,.36,columns));
-     float facing=smoothstep(-.15,.84,n.y);
-     m.albedo=mix(vec3(.011,.009,.021),vec3(.087,.072,.096),facing*.39+flutes*.44)*soot;
-     m.albedo*=mix(.54,1.06,smoothstep(.02,.15,seams))*(1.-.71*recess);
+     // Oxidised basalt is almost neutral in shade. Inclined fractured
+     // strata catch the same bronze skylight as the metalwork.
+     float beddingPlane=p.y+.29*p.x+.16*p.z+.74*flutes;
+     float strata=abs(noise(vec3(p.x*.55,beddingPlane*2.47,p.z*.58))-.52);
+     float ribs=abs(noise(rock*vec3(1.61,.38,1.61)+.59*flutes)-.54);
+     float shelf=smoothstep(.13,.37,ribs+.41*strata);
+     float soot=(.34+.65*flutes+.35*smoothstep(.03,.28,seams))*(.55+.69*shelf);
+     float facing=smoothstep(-.23,.84,n.y);
+     float fractureLight=(.23+.78*facing)*(.39+1.12*flutes);
+     m.albedo=mix(vec3(.015,.012,.011),vec3(.118,.096,.082),clamp(.43*fractureLight,0.,1.))*soot;
+     m.albedo*=mix(.51,1.07,smoothstep(.02,.16,seams))*(1.-.79*recess);
      float closeUp=1.-smoothstep(5.,38.,viewDist);
      m.albedo*=mix(1.,.43+grit+.19*stria,closeUp);
-     bump=bump*(.19+.45*closeUp)+vec3(flutes-.43,seams-.23,noise(rock*2.)-.5)*.31;
-     m.rough=.71+.18*flutes-.19*exp(-abs(p.y)*1.82);
-     m.emission+=vec3(.166,.022,.004)*exp(-max(p.y,0.)*.78)*(.39+flutes);
+     bump=bump*(.14+.5*closeUp)+vec3(flutes-.43,strata-.19,ribs-.25)*.56;
+     m.rough=.72+.15*flutes-.19*exp(-abs(p.y)*1.82);
+     // Narrow fracture faces trap light. Filter their finest relief
+     // before it falls below a pixel in the distant ridges.
+     float crack=abs(noise(rock*1.46+.41*strata)-.47);
+     float cleave=exp(-16.*crack)*smoothstep(.19,.63,flutes);
+     float flakes=fb(p*vec3(1.81,2.53,1.52)+.31*shelf,3);
+     float ash=smoothstep(.22,.71,flakes+.2*strata);
+     float strength=smoothstep(7.,22.,viewDist);
+     m.albedo*=mix(1.,(.55+.72*ash)*(1.-.72*cleave),strength);
+     bump+=strength*vec3(flakes-.46,cleave-.19,strata-.21)*.38;
+     float bounceLight=exp(-max(p.y,0.)*.77)*(.21+.94*flutes);
+     float dusk=smoothstep(1.4,5.7,p.y);
+     float ledge=smoothstep(.05,.98,dot(n,normalize(vec3(-.82,.25,-.48))));
+     m.emission+=vec3(.174,.029,.003)*bounceLight;
+     m.emission+=vec3(.076,.022,.004)*ledge*soot*dusk*(.34+.91*ash)*(1.-.84*cleave);
      if(range>70.)m.emission+=mountainFire(p,clock);
      if(range<35.){
-       float seamY=abs(p.y-1.42+.79*noise(p*.79)+.19*noise(p*3.1));
-       float splits=exp(-seamY*18.)*smoothstep(.46,.71,flutes);
-       m.emission+=vec3(1.85,.135,.008)*splits;
        vec3 melt=cascade(p,-2.154,29.,6.15,clock)+cascade(p,-.36,32.,4.35,clock)+cascade(p,1.76,30.,5.5,clock);
        float fluid=smoothstep(.09,.87,melt.r);
        bump*=1.-.91*fluid;
@@ -1358,6 +1390,8 @@ void main(){
    // Concentrate focus at the sculpture. Suppress subpixel sparkle by
    // resolving the smaller of the two local directional contrasts.
    float defocus=clamp(abs(1.-focus/max(hit.a,.1))-.16,0.,1.);
+   // Keep distant relief legible with a tighter circle of confusion.
+   defocus*=1.-.72*smoothstep(26.,54.,hit.a);
    vec2 stepUV=pixel*(.68+1.52*defocus);
    vec4 l=texture2D(pixels,coord-vec2(stepUV.x,0.));
    vec4 r=texture2D(pixels,coord+vec2(stepUV.x,0.));
@@ -1523,8 +1557,9 @@ function build(){
   tide.needsUpdate=true
   uniforms.tide={value:tide};uniforms.side={value:side}
   let count=0
-  // Keep the head in one draw. Batch the distant outcrops by island
-  // so the camera can cull them before the expensive stone shader runs.
+  // Keep the sculpture in one draw. Separate the two continuous mountain
+  // rings into angular sectors so the GPU only shades the visible side.
+  // Each sector references the original vertices, including shared normals.
   for(const head of [true,false]){
     const meshes=[]
     let nv=0,ni=0
@@ -1537,14 +1572,38 @@ function build(){
     const data=new Float32Array(nv*8),index=new Uint32Array(ni)
     const point=new T.Vector3()
     let v=0,j=0
+    const sectors=24
+    const bins=Array.from({length:sectors},()=>[])
     const islands=[]
     const oceanIndex=meshes.findIndex(m=>m.material.userData.id===5)
     for(const [indexInGroup,mesh] of meshes.entries()){
-      if(!head&&(indexInGroup===oceanIndex||indexInGroup<oceanIndex&&indexInGroup%9===0))islands.push(j)
       const g=mesh.geometry.applyMatrix4(mesh.matrixWorld)
       const kind=mesh.material.userData.id
       const h=kind===4&&!head ? mesh.position.y+1 : 0
-      for(const k of g.index.array)index[j++]=k+v
+      if(!head&&indexInGroup<oceanIndex){
+        // Cut each rim only between pairs of triangles. Batch the smaller
+        // outcrops by their centers using conservative bounds on every draw.
+        const stride=g.index.getX(2)
+        const ring=mesh.name==='Caldera rim'
+        const x=g.attributes.position.getX(0),z=g.attributes.position.getZ(0)
+        const bucket=Math.floor(((Math.atan2(x,z)/tau+1)%1)*sectors)
+        const src=g.index.array
+        for(let i=0;i<src.length;i+=6){
+          const bin=bins[ring?Math.floor(src[i]%stride*sectors/stride):bucket]
+          for(let l=i;l<i+6;l++)bin.push(src[l]+v)
+        }
+      }else{
+        if(indexInGroup===oceanIndex){
+          for(const bin of bins){
+            if(!bin.length)continue
+            islands.push(j)
+            index.set(bin,j)
+            j+=bin.length
+          }
+          islands.push(j)
+        }
+        for(const k of g.index.array)index[j++]=k+v
+      }
       for(let i=0;i<g.attributes.position.count;i++,v++){
         point.fromBufferAttribute(g.attributes.position,i).toArray(data,v*8)
         point.fromBufferAttribute(g.attributes.normal,i).toArray(data,v*8+3)
@@ -1552,6 +1611,7 @@ function build(){
         data[v*8+7]=h
       }
     }
+    if(j!==ni)throw Error('Index count changed while batching the terrain')
     const geo=new T.BufferGeometry(), buffer=new T.InterleavedBuffer(data,8)
     for(const [key,size,offset] of [['position',3,0],['normal',3,3],['kind',1,6],['ember',1,7]])
       geo.setAttribute(key,new T.InterleavedBufferAttribute(buffer,size,offset))

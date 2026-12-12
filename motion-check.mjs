@@ -47,6 +47,34 @@ function check(live){
  }
  if(clearance<=0)throw Error('Exposed edge at low tide')
  console.log({rocks:rocks.length,clearance,innerRadius})
+ // Track three adjacent longitudinal edges on each flared spillway.
+ // Interpolate the crossing with the animated tide and verify it stays
+ // inside the common pool field, including the orbit wrap.
+ const channels=[[-2.154,29],[-.36,32],[1.76,30]]
+ const frames=orbitDuration*24
+ for(const [k,fall] of falls.entries()){
+   const [a,d]=channels[k]
+   const p=fall.geometry.attributes.position
+   const stride=fall.geometry.index.getX(2)
+   let furthest=0
+   for(let offset=-1;offset<=1;offset++){
+     const start=Math.round(stride*.5)+offset
+     for(let i=0;i<=frames;i++){
+       const t=worldTime(i/24)*PI/8
+       const gap=j=>p.getY(j)-level(p.getX(j),p.getZ(j),t)
+       let high=start+stride
+       while(high<p.count&&gap(high)<0)high+=stride
+       if(high>=p.count||gap(start)>=0)throw Error('Lost wave contact at spillway '+k)
+       const low=high-stride
+       const fraction=gap(low)/(gap(low)-gap(high))
+       const x=p.getX(low)+(p.getX(high)-p.getX(low))*fraction
+       const z=p.getZ(low)+(p.getZ(high)-p.getZ(low))*fraction
+       furthest=max(furthest,hypot(x-(d-4.18)*sin(a),z-(d-4.18)*cos(a)))
+     }
+   }
+   if(!Number.isFinite(furthest)||furthest>=1)throw Error('Flow outside pool at spillway '+k)
+   console.log('Maximum distance to impact center',k,furthest)
+ }
  const drops=scene.children[0].children.filter(o=>o.material.userData.id===3&&abs(o.position.x)>2.45&&abs(o.scale.y-.096)<.0001)
  if(drops.length!==14)throw Error('Unexpected pendant count '+drops.length)
  const pts=drops.flatMap(o=>{
@@ -54,7 +82,6 @@ function check(live){
   return Array.from({length:p.count},(_,i)=>new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))
  })
  let least=Infinity, extentX=0,extentY=0
- const frames=orbitDuration*24
  for(let frame=0;frame<frames;frame++){
   const t=worldTime(frame/24)*PI/8,angle=.16*sin(t)+.036*sin(2*t),lift=.115+.114*sin(t*2)+.029*sin(3*t)
   for(let p of pts){
