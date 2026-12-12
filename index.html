@@ -9,6 +9,50 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
 </head><body>
 <canvas aria-label="Live Three.js sculpture. Drag to orbit, tap for audio, press T to see triangle edges."></canvas>
+<style>
+#code{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));color:#fff4d8;background:#1e0c0c9c;border:1px solid #f8ce9461;border-radius:50%;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;backdrop-filter:blur(12px)}
+#code:hover,#code:focus-visible{background:#431e17;outline:1px solid #ebbf88}
+dialog{color:#f4ddba;background:#190f14;border:1px solid #684836;padding:0;width:min(94vw,1100px);height:88dvh;max-width:96vw;border-radius:14px;box-shadow:0 16px 80px #090307a0}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#0e030989;backdrop-filter:blur(5px)}
+header{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid #684836;font:14px system-ui}
+strong{margin-right:auto;font:600 14px ui-monospace,monospace}
+header button,header a{cursor:pointer;background:transparent;border:none;color:#f5ce94;font:inherit;padding:6px;text-decoration:none}
+header button:hover,header a:hover{text-decoration:underline}
+pre{overflow:auto;tab-size:2;margin:0;padding:16px;font:13px/1.6 ui-monospace,monospace;white-space:pre;user-select:text}
+@media(max-width:520px){header{gap:5px;padding:9px;font-size:13px}pre{font-size:11px}}
+</style>
+<button type="button" id="code" aria-label="View source code" title="View source code"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg></button>
+<dialog id="source" aria-label="HTML source"><header>
+<strong>index.html</strong><a href="https://github.com/samaraalbadri/vesper" target="_blank" rel="noopener">GitHub ↗</a>
+<button id="copy">Copy</button><button id="close">Close</button></header>
+<pre tabindex="0"></pre></dialog>
+<script>
+{
+ const dialog=document.querySelector('#source'),code=dialog.querySelector('pre'),copy=dialog.querySelector('#copy')
+ document.querySelector('#code').onclick=async()=>{
+   dialog.showModal()
+   if(code.dataset.ready)return
+   code.textContent='Loading…'
+   try{
+     const result=await fetch('./index.html',{cache:'no-cache'})
+     if(!result.ok)throw Error()
+     code.textContent=await result.text()
+     code.dataset.ready='yes'
+   }catch{code.textContent='Unable to read index.html. Open GitHub above for the source.'}
+ }
+ copy.onclick=async()=>{
+   if(!code.dataset.ready)return
+   try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Copied'}
+   catch{getSelection().selectAllChildren(code);copy.textContent='Selected'}
+   setTimeout(()=>copy.textContent='Copy',1800)
+ }
+ document.querySelector('#close').onclick=()=>dialog.close()
+ dialog.addEventListener('keydown',e=>e.stopPropagation())
+ dialog.addEventListener('pointerdown',e=>e.stopPropagation())
+ if(location.hash==='#code')document.querySelector('#code').click()
+}
+</script>
 <script type="module">
 // VESPER · https://github.com/samaraalbadri/vesper
 // Drag to orbit. Scroll to zoom. T for triangles, M for clay, W for water,
