@@ -118,7 +118,7 @@ export function sculpt(preview=false){
    // Folded lancets with a raised spine, rolled borders and openwork loops.
    surface(i%2?1:2,preview?10:22,36,(u,t)=>{
      const b=tau*u,w=sin(PI*t)**.68*(1.29-.91*t)
-     return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t)
+     return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t+.014*w*cos(6*b)*sin(PI*t))
    })
    for(let s of [-1,1]){
     wire(1,28,t=>place(s*.047*sin(t*PI)**.68*(1.29-.91*t),2.62+(L+.83)*t,.061+.148*t*t),t=>.024*(1-.83*t))
@@ -126,7 +126,7 @@ export function sculpt(preview=false){
    }
    wire(1,24,t=>place(0,2.65+(L+.794)*t,.061+.115*sin(PI*t)**.68*(1.29-.91*t)+.15*t*t),t=>.032*(1-t*.9))
    ball(1,place(0,3.12,.203),.113,.154,.058,[0,0,-a])
-   ball(i%4?3:4,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
+   ball(i%4?3:1,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
    ball(1,place(PI/56,3.405,.001),.055)
  }
  for(let s of [-1,1]){
@@ -148,7 +148,8 @@ export function sculpt(preview=false){
      }
      wire(1,84,cord,.013)
      for(let i=1;i<24;i++){
-        let r=i%4?.018:.036
+        const spread=sin(PI*i/24)
+        const r=min(i%4?.018:.036,.041*spread)
         ball((i%4||!j)?1:3,cord(i/24),r,r*1.36,r)
      }
    }
@@ -175,12 +176,50 @@ export function sculpt(preview=false){
     ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1.11),.052,.096,.052,[.304,0,0])
    }
  }
+ // A chased bezel and recessed support keep the small beads seated.
  for(let j=0;j<2;j++)ring(1,V(0,1.428,2.18),.234+.069*j,.029,1.64)
  ball(1,V(0,1.428,2.15),.232,.398,.13)
- ball(3,V(0,1.428,2.244),.196,.332,.126)
+ ring(2,V(0,1.428,2.155),.267,.049,1.63)
+ ring(1,V(0,1.428,2.238),.203,.016,1.69)
+ // An oval cut with a flat table, staggered facets and recessed pavilion.
+ const facets=[],indices=[],sectors=20
+ const tiers=[[.001,-.095],[.985,-.018],[1,0],[.982,.018],[.82,.076],[.60,.108],[.51,.116],[.001,.116]]
+ const cut=(j,k)=>{
+   const [r,z]=tiers[j],a=tau*(k+(j===4?.5:0))/sectors
+   return V(.196*r*sin(a),1.428+.331*r*cos(a),2.247+z)
+ }
+ function facet(a,b,c){
+   for(const p of [a,b,c]){indices.push(indices.length);facets.push(...p.toArray())}
+ }
+ for(let j=0;j<tiers.length-1;j++)for(let k=0;k<sectors;k++){
+   const a=cut(j,k),b=cut(j,k+1),c=cut(j+1,k),d=cut(j+1,k+1)
+   facet(a,c,b);facet(b,c,d)
+ }
+ for(const j of [0,tiers.length-1])for(let k=0;k<sectors;k++)
+    facet(cut(j,k),cut(j,k+1),V(0,1.428,2.247+tiers[j][1]))
+ const gem=new T.BufferGeometry()
+ gem.setAttribute('position',new T.Float32BufferAttribute(facets,3))
+ gem.setIndex(indices);gem.computeVertexNormals()
+ add(gem,3)
+ // The six gold claws turn over the girdle, each tied into the back plate.
+ for(let i=0;i<6;i++){
+   const a=tau*(i+.5)/6
+   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.128*sin(1.46*t))
+   wire(1,15,claw,t=>.018+.004*sin(PI*t),10)
+   ball(1,claw(1),.018)
+ }
+ for(let j=0;j<2;j++)wire(1,288,t=>{
+   const a=t*tau,b=a*38+j*PI
+   return V((.303+.009*cos(b))*sin(a),1.428+(.499+.009*cos(b))*cos(a),2.207+.008*sin(b))
+ },.007)
  for(let i=0;i<30;i++)ball(1,V(.273*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.193),i%5?.021:.044)
  wire(1,10,t=>V(0,.848+t*.27,2.196),.023)
- ball(1,V(0,.872,2.205),.048,.104,.048)
+ // A small polished pear with a rolled collar below the central ruby.
+ surface(1,preview?24:48,28,(u,t)=>{
+   const a=tau*u,r=.055*sin(PI*t)**.63*(1.32-.79*t)*(1+.049*cos(9*a))
+   return V(r*sin(a),.766+.202*t,2.225+r*cos(a))
+ })
+ ring(1,V(0,.929,2.225),.044,.009,1,[PI/2,0,0])
  // Catenaries between alternate spines. Stagger the beads against each nested arc.
  for(let i=-16;i<16;i+=2){
   const angle=i*tau/56
@@ -205,7 +244,13 @@ export function sculpt(preview=false){
      const x=d*sin(a)+(random()-.5)*7,z=d*cos(a)+(random()-.5)*7
      const r=.51+random()*2.3,l=h*(.24+random()*.76),sl=.48-random()*.84
      surface(6,preview?13:26,preview?14:35,(u,t)=>{
-       let b=tau*u,rd=r*(1-.39*t+.27*noise(x+sin(b),z+cos(b),t*3)+.121*noise(3*sin(b),3*cos(b),t*9))*(1-step(.937,1,t))
+       let b=tau*u
+       // Layered basalt ledges. Sharp shoulders and tilted fracture planes
+       // break up the outline without placing separate chips above the sea.
+       const seams=t*6.2+.57*sin(2*b+x)+.17*sin(5*b+z)
+       const bench=.067*sin(seams*tau)-.072*exp(-sq(9*sin(seams*PI)))
+       const ridge=.078*cos(5*b+x)+.058*sin(9*b+t*2)
+       let rd=r*(1-.38*t+bench+ridge+.29*noise(x+sin(b),z+cos(b),t*3)+.15*noise(3*sin(b),3*cos(b),t*9))*(1-step(.855,1,t))
        return V(x+rd*sin(b)+sl*l*t,-1+t*(1+l)+rd*.337*cos(b)+rd*.078*sin(b*5),z+rd*cos(b))
      })
    }

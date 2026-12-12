@@ -35,7 +35,7 @@ else {
  for(const name of ['water','fire','deep'])args.push('-i','audio/'+name+'.wav')
  const auto=(from,to)=>'between(t,'+from+','+to+')*min(1,min((t-'+from+')*4,('+to+'-t)*4))'
  const filters=[1,2,3].map((i)=>"["+i+":a]asetrate=38400,aresample=48000,volume='1+"+[.42,-.48,-.31][i-1]+'*'+auto(7.83,12.72)+'+'+[-.13,.2,.06][i-1]+'*'+auto(4.32,8.1)+"':eval=frame[a"+i+"]")
- args.push('-filter_complex',filters.join(';')+';[a1][a2][a3]amix=inputs=3:normalize=0[mix]',
+ args.push('-filter_complex',filters.join(';')+';[a1][a2][a3]amix=inputs=3:normalize=0,volume=1.18,alimiter=limit=0.73:attack=5:release=95:level=0:latency=1[mix]',
  '-map','0:v','-map','[mix]','-c:a','aac','-b:a','256k',
  '-vf','scale=out_color_matrix=bt709,format=yuv420p,hqdn3d=2:2:3:3','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
  '-c:v','libx264','-preset','fast','-crf','16','-movflags','+faststart','renders/Vesper-20s.mp4')

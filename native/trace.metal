@@ -182,18 +182,37 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
    m.rough=.18+.34*smoothstep(.36,.67,k);
    bump=bump*(.71-.49*t)+(float3(a,0,v)-float3(.5,0,.5))*.55;
  }else if(id==1){
-   float pat=smoothstep(.56,.81,a+b*.085);
-   m.albedo=mix(float3(.96,.621,.278),float3(.179,.072,.028),pat);
-   m.rough=.172+.167*pat+b*.115;
-   m.metal=1;bump*=.235;
+   // Fine crossed lap marks and irregular planishing under a polished edge.
+   float grainA=noise(p*float3(32.,415.,86.));
+   float grainB=noise(p.yzx*float3(41.,295.,101.));
+   float cuts=smoothstep(.73,.97,max(grainA,grainB));
+   float pat=smoothstep(.53,.78,a+.12*b)*smoothstep(.29,.70,b+.07*f);
+   float hammer=noise(p*22.+.19);
+   m.albedo=mix(float3(1.,.71,.29),float3(.23,.09,.033),pat*.84);
+   m.metal=1.;
+   m.rough=.136+.132*hammer+.19*pat+.086*cuts+.047*grainA;
+   bump=bump*.145+float3(hammer-.5,grainA-.5,grainB-.5)*.032;
  }else if(id==3){
-   m.albedo=float3(.132,.003,.007)*(.58+a);
-   m.emission=m.albedo*sq(a)*1.58;
-   m.rough=.13+.11*b;bump*=.077;
+   float vein=fb(p*24.+9.,4);
+   m.albedo=float3(.109,.002,.006)*(.59+.71*vein);
+   m.rough=.095+.045*b+.024*f;
+   bump*=.045;
  }else if(id==4){
    m.emission=float3(6,1.025,.149)*(.68+a)*(.92+.17*sin(6*clock+p.y*6)+.11*sin(clock*11+p.y*12));bump*=.145;
  }else if(id==6){
-   m.albedo*=.32+a*.63;m.rough=.73;bump*=1.86;
+   // Eroded joints, raised terraces and small deposits of cooled lava.
+   float3 layer=p+float3(.31,.2,.29)*fb(p*.57,4);
+   float fracture=edge(layer*float3(.97,.74,.97));
+   float bedding=fb(layer*float3(.94,5.4,1.13),4);
+   float recess=exp(-fracture*25.);
+   float slab=smoothstep(.26,.72,bedding+.14*a);
+   float worn=.44+.63*noise(layer*8.2)+.18*b;
+   m.albedo=mix(float3(.019,.013,.026),float3(.159,.126,.14),slab)*worn*(1.-.81*recess);
+   m.rough=.58+.29*bedding-.22*exp(-abs(p.y)*4.);
+   bump*=.69+1.41*recess;
+   bump.y+=.31*(bedding-.48);
+   m.emission=float3(.77,.082,.018)*exp(-max(0.,p.y)*1.6)*recess*smoothstep(.47,.68,a);
+
  }else{
    float3 w=p+.31*float3(fb(p*1.64,5),fb(p*2+7,5),fb(p*2.55+12,4))+.037*a+.009*b;
    float e=edge(w*.705);
@@ -230,13 +249,33 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
  if(nearHit)n=normalize(n+bump);
  return m;
 }
-// Locate the same two triangles as the nonuniform water mesh. The head stays
-// inside its densely sampled centre so a linear estimate plus one Newton step
-// gives the grid cell. Interpolate three fully displaced vertex heights.
+// Reflections from the bright rims of the sky and molten horizon.
+// Use the refracted view to move the red internal reflections across
+// each cut of the jewel as the camera travels around the head.
+float3 jewellery(int k,float3 p,float3 n,float3 v,Material m){
+ float3 r=reflect(-v,n);
+ float strip=exp(-sq((r.x+.52)*13.)-sq((r.y-.43)*2.2))*smoothstep(-.1,.5,r.z);
+ float rim=exp(-sq((r.y-.045)*22.));
+ float catchlight=exp(-sq((r.x-.71)*23.)-sq((r.y-.28)*5.1))*smoothstep(.04,.63,r.z);
+ float3 cards=float3(1.,.94,.84)*(strip*1.41+catchlight*.8)+float3(.54,.19,.041)*rim;
+ if(k==1)return m.albedo*cards*(1.-m.rough);
+ float3 rayIn=refract(-v,n,.568);
+ float3 interior=p+rayIn*.133;
+ float depth=fb(interior*19.5,4);
+ float red=powr(saturate(dot(rayIn,normalize(float3(.4,-.58,-.86)))),7.);
+ float glint=powr(saturate(dot(r,normalize(float3(.69,-.61,.53)))),21.);
+ float fire=.021+.72*red*depth+.53*glint+.19*sq(depth);
+ return float3(fire,.006*fire,.036*fire)+cards*.39;
+}
+// Recover the exact interpolation triangle under each point, including
+// the widely spaced grid cells near the distant basalt outcrops.
 float surfaceY(float2 p,float phase,device const Vertex* sea,uint side) {
- float2 u=p/11;
- u-=(11*u+103*u*powr(abs(u),float2(8))-p)/(11+927*powr(abs(u),float2(8)));
- uint2 cell=uint2(floor((.5+.5*u)*(side-1)));
+ float2 u=sign(p)*min(abs(p)/11,powr(abs(p)/103,float2(1.f/9)));
+ for(int j=0;j<6;j++){
+   float2 u8=u*u;u8*=u8;u8*=u8;
+   u-=(11*u+103*u*u8-p)/(11+927*u8);
+ }
+ uint2 cell=uint2(clamp(floor((.5+.5*u)*(side-1)),float2(0),float2(side-2)));
  uint i=cell.y*side+cell.x;
  float3 a=sea[i].p.xyz,b=sea[i+1].p.xyz,c=sea[i+side].p.xyz;
  float2 f=saturate((p-a.xz)/float2(b.x-a.x,c.z-a.z));
@@ -246,13 +285,14 @@ float surfaceY(float2 p,float phase,device const Vertex* sea,uint side) {
 // Replay the past 3.6 seconds at the material point. This is a deterministic
 // wetting history even when seeking, wrapping the loop or changing cameras.
 float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material& mat,
-                 float phase,device const Vertex* sea,uint side,thread float& wet) {
+                 float phase,device const Vertex* sea,uint side,bool rock,thread float& wet) {
  float gap=p.y-surfaceY(p.xz,phase,sea,side);
  float tide=-gap,stain=-gap;
  for(int i=1;i<=18;i++){
    float age=i*.2;
    float past=phase-age*PI/8;
-   float previous=surfaceY(turn(uv.xz,yaw(past)),past,sea,side)-lift(past)-uv.y;
+   float previous=rock ? surfaceY(p.xz,past,sea,side)-p.y :
+      surfaceY(turn(uv.xz,yaw(past)),past,sea,side)-lift(past)-uv.y;
    tide=max(tide,previous-.049*age);
    stain=max(stain,previous-.019*age);
  }
@@ -273,7 +313,7 @@ float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material
  n=smoothN;
  mat.albedo*=1-.49*soaked-.22*wet;
  mat.rough=mix(mat.rough,.176+.074*fine,wet);
- return float3(1.67,.347,.05)*(lip*.48+ridge*(.009+.028*fine))+float3(.32,.067,.019)*run;
+ return (rock?.29:1.)*float3(1.67,.347,.05)*(lip*.48+ridge*(.009+.028*fine))+float3(.32,.067,.019)*run;
 }
 
 float3 fresnel(float3 f0,float c){return f0+(1-f0)*powr(saturate(1-c),5.f);}
@@ -315,10 +355,17 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    if(id<5&&a.n.w==0){uv.xz=turn(p.xz,-yaw(clock));uv.y-=lift(clock);}
    float3 smoothNormal=n;
    auto mat=material(id,uv,n,bounce==0,clock);
+   if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat);
    float wet=0;
-   if(!bounce&&(id==0||id==2)&&p.y<.73&&length(p.xz)<3.08)
-     sum+=waterline(uv,p,smoothNormal,n,mat,clock,sea,side,wet);
+   if(!bounce&&(id==0||id==2||id==6)&&p.y<.73)
+     sum+=waterline(uv,p,smoothNormal,n,mat,clock,sea,side,id==6,wet);
 
+   if(id==5){
+      float dist=smoothstep(18.f,55.f,q.distance);
+      float hot=fb(uv*float3(.62,.6,1.2)+.34*sin(clock*2),3);
+      mat.emission=mix(mat.emission,float3(.17,.022,.01)+float3(2.14,.475,.074)*hot*hot,.84*dist);
+      mat.rough+=.16*dist;
+   }
    if(id==4&&a.n.w>0)mat.emission*=a.n.w;
    if(id==4&&a.n.w==0){
      if(uv.z<.15)mat.emission*=.45;
@@ -335,7 +382,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    if(dot(n,V)<=0)n=ng;
    if(!bounce){
     float fog=1-exp(-.026*max(q.distance-19.f,0.f)-q.distance*.00033);
-    if(id==6)fog*=.29+.59*exp(-max(p.y,0.f)*.54);
+    if(id==6)fog*=.145+.32*exp(-max(p.y,0.f)*.54);
     else if(id!=5)fog=.002;
     sum+=through*fog*float3(.635,.085,.037);through*=1-fog;
    }

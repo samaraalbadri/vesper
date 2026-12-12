@@ -42,3 +42,11 @@ The scene uses four [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Fr
 - [Felixstowe beach, waves very close](https://freesound.org/people/nickmaysoundmusic/sounds/585620/) by nickmaysoundmusic gives the wider surf its weight.
 - [Bonfire CU with hiss](https://freesound.org/people/surrey_film/sounds/86342/) by surrey_film supplies the ember crackle and hiss at the vents.
 - [Earthquake](https://freesound.org/people/MBARI_MARS/sounds/369485/) by MBARI_MARS was captured on the MARS hydrophone. Two pitch-shifted washes of this recording follow the motion of the sculpture.
+
+## Detail pass
+
+- [Hammered Honeycomb, Metall-FX](https://au.pinterest.com/pin/850406342108205030/). Broad shallow dimples and fine grain catch highlights at different scales. The gold shader layers irregular surface normals with finer crossed polishing marks.
+- [Golden brooch, Sergey Loginov in the earlier pin notes](https://au.pinterest.com/pin/960674164288241235/). The dark blue gemstone shows a broad central table, alternating rim facets and short retaining claws. The red stone uses an oval cut, six curved prongs and a recessed backing.
+- [Down Memory Lane, Trademark Antiques](https://au.pinterest.com/pin/725924033699083351/). Small rounded pearls remain legible against a recessed setting with fine bordering wire. The brow has an inset channel under the granules and a two-strand gold edge.
+- [Van Cleef & Arpels, Fontaine aux Oiseaux](https://au.pinterest.com/pin/737042295282231450/). An intricate gold surface sits above dark stepped rings. The brow and temple hardware use that light-to-dark separation.
+- The original studies of the layered lava ledges and rock contact remain the references for the outcrops. Erosion changes the silhouette, and the shader tracks the local moving water height on the fixed rock surfaces.

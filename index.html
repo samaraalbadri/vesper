@@ -135,7 +135,7 @@ export function sculpt(preview=false){
    // Folded lancets with a raised spine, rolled borders and openwork loops.
    surface(i%2?1:2,preview?10:22,36,(u,t)=>{
      const b=tau*u,w=sin(PI*t)**.68*(1.29-.91*t)
-     return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t)
+     return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t+.014*w*cos(6*b)*sin(PI*t))
    })
    for(let s of [-1,1]){
     wire(1,28,t=>place(s*.047*sin(t*PI)**.68*(1.29-.91*t),2.62+(L+.83)*t,.061+.148*t*t),t=>.024*(1-.83*t))
@@ -143,7 +143,7 @@ export function sculpt(preview=false){
    }
    wire(1,24,t=>place(0,2.65+(L+.794)*t,.061+.115*sin(PI*t)**.68*(1.29-.91*t)+.15*t*t),t=>.032*(1-t*.9))
    ball(1,place(0,3.12,.203),.113,.154,.058,[0,0,-a])
-   ball(i%4?3:4,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
+   ball(i%4?3:1,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
    ball(1,place(PI/56,3.405,.001),.055)
  }
  for(let s of [-1,1]){
@@ -165,7 +165,8 @@ export function sculpt(preview=false){
      }
      wire(1,84,cord,.013)
      for(let i=1;i<24;i++){
-        let r=i%4?.018:.036
+        const spread=sin(PI*i/24)
+        const r=min(i%4?.018:.036,.041*spread)
         ball((i%4||!j)?1:3,cord(i/24),r,r*1.36,r)
      }
    }
@@ -192,12 +193,50 @@ export function sculpt(preview=false){
     ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1.11),.052,.096,.052,[.304,0,0])
    }
  }
+ // A chased bezel and recessed support keep the small beads seated.
  for(let j=0;j<2;j++)ring(1,V(0,1.428,2.18),.234+.069*j,.029,1.64)
  ball(1,V(0,1.428,2.15),.232,.398,.13)
- ball(3,V(0,1.428,2.244),.196,.332,.126)
+ ring(2,V(0,1.428,2.155),.267,.049,1.63)
+ ring(1,V(0,1.428,2.238),.203,.016,1.69)
+ // An oval cut with a flat table, staggered facets and recessed pavilion.
+ const facets=[],indices=[],sectors=20
+ const tiers=[[.001,-.095],[.985,-.018],[1,0],[.982,.018],[.82,.076],[.60,.108],[.51,.116],[.001,.116]]
+ const cut=(j,k)=>{
+   const [r,z]=tiers[j],a=tau*(k+(j===4?.5:0))/sectors
+   return V(.196*r*sin(a),1.428+.331*r*cos(a),2.247+z)
+ }
+ function facet(a,b,c){
+   for(const p of [a,b,c]){indices.push(indices.length);facets.push(...p.toArray())}
+ }
+ for(let j=0;j<tiers.length-1;j++)for(let k=0;k<sectors;k++){
+   const a=cut(j,k),b=cut(j,k+1),c=cut(j+1,k),d=cut(j+1,k+1)
+   facet(a,c,b);facet(b,c,d)
+ }
+ for(const j of [0,tiers.length-1])for(let k=0;k<sectors;k++)
+    facet(cut(j,k),cut(j,k+1),V(0,1.428,2.247+tiers[j][1]))
+ const gem=new T.BufferGeometry()
+ gem.setAttribute('position',new T.Float32BufferAttribute(facets,3))
+ gem.setIndex(indices);gem.computeVertexNormals()
+ add(gem,3)
+ // The six gold claws turn over the girdle, each tied into the back plate.
+ for(let i=0;i<6;i++){
+   const a=tau*(i+.5)/6
+   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.128*sin(1.46*t))
+   wire(1,15,claw,t=>.018+.004*sin(PI*t),10)
+   ball(1,claw(1),.018)
+ }
+ for(let j=0;j<2;j++)wire(1,288,t=>{
+   const a=t*tau,b=a*38+j*PI
+   return V((.303+.009*cos(b))*sin(a),1.428+(.499+.009*cos(b))*cos(a),2.207+.008*sin(b))
+ },.007)
  for(let i=0;i<30;i++)ball(1,V(.273*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.193),i%5?.021:.044)
  wire(1,10,t=>V(0,.848+t*.27,2.196),.023)
- ball(1,V(0,.872,2.205),.048,.104,.048)
+ // A small polished pear with a rolled collar below the central ruby.
+ surface(1,preview?24:48,28,(u,t)=>{
+   const a=tau*u,r=.055*sin(PI*t)**.63*(1.32-.79*t)*(1+.049*cos(9*a))
+   return V(r*sin(a),.766+.202*t,2.225+r*cos(a))
+ })
+ ring(1,V(0,.929,2.225),.044,.009,1,[PI/2,0,0])
  // Catenaries between alternate spines. Stagger the beads against each nested arc.
  for(let i=-16;i<16;i+=2){
   const angle=i*tau/56
@@ -222,7 +261,13 @@ export function sculpt(preview=false){
      const x=d*sin(a)+(random()-.5)*7,z=d*cos(a)+(random()-.5)*7
      const r=.51+random()*2.3,l=h*(.24+random()*.76),sl=.48-random()*.84
      surface(6,preview?13:26,preview?14:35,(u,t)=>{
-       let b=tau*u,rd=r*(1-.39*t+.27*noise(x+sin(b),z+cos(b),t*3)+.121*noise(3*sin(b),3*cos(b),t*9))*(1-step(.937,1,t))
+       let b=tau*u
+       // Layered basalt ledges. Sharp shoulders and tilted fracture planes
+       // break up the outline without placing separate chips above the sea.
+       const seams=t*6.2+.57*sin(2*b+x)+.17*sin(5*b+z)
+       const bench=.067*sin(seams*tau)-.072*exp(-sq(9*sin(seams*PI)))
+       const ridge=.078*cos(5*b+x)+.058*sin(9*b+t*2)
+       let rd=r*(1-.38*t+bench+ridge+.29*noise(x+sin(b),z+cos(b),t*3)+.15*noise(3*sin(b),3*cos(b),t*9))*(1-step(.855,1,t))
        return V(x+rd*sin(b)+sl*l*t,-1+t*(1+l)+rd*.337*cos(b)+rd*.078*sin(b*5),z+rd*cos(b))
      })
    }
@@ -486,16 +531,23 @@ void main(){
 `
 const fragmentShader = `${movement}
 ${procedural}
+// Invert the radial stretching of the procedural grid, then interpolate
+// the three vertices of the same triangle drawn in the water pass.
 uniform sampler2D tide;
 uniform float side;
 float surfaceY(vec2 p,float phase){
- vec2 uv=(p/22.+.5)*(side-1.)/side+.5/side;
- vec2 fi=uv*side-.5;
- ivec2 i=ivec2(floor(fi));
- vec2 f=fract(fi);
- float h=mix(mix(texelFetch(tide,i,0).r,texelFetch(tide,i+ivec2(1,0),0).r,f.x),
-             mix(texelFetch(tide,i+ivec2(0,1),0).r,texelFetch(tide,i+ivec2(1,1),0).r,f.x),f.y);
- return h+wave(p,phase).x;
+ vec2 u=sign(p)*min(abs(p)/11.,pow(abs(p)/103.,vec2(1./9.)));
+ for(int j=0;j<6;j++){
+   vec2 u8=u*u;u8*=u8;u8*=u8;
+   u-=(11.*u+103.*u*u8-p)/(11.+927.*u8);
+ }
+ ivec2 i=ivec2(clamp(floor((.5+.5*u)*(side-1.)),vec2(0.),vec2(side-2.)));
+ vec3 a=texelFetch(tide,i,0).xyz;
+ vec3 b=texelFetch(tide,i+ivec2(1,0),0).xyz;
+ vec3 c=texelFetch(tide,i+ivec2(0,1),0).xyz;
+ vec2 f=clamp((p-a.xz)/vec2(b.x-a.x,c.z-a.z),0.,1.);
+ if(f.x+f.y>1.){a=texelFetch(tide,i+ivec2(1,1),0).xyz;f=1.-f.yx;}
+ return (1.-f.x-f.y)*(a.y+wave(a.xz,phase).x)+f.x*(b.y+wave(b.xz,phase).x)+f.y*(c.y+wave(c.xz,phase).x);
 }
 struct Material{vec3 albedo,emission;float rough,metal;};
 Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
@@ -527,18 +579,37 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
    m.rough=.18+.34*smoothstep(.36,.67,k);
    bump=bump*(.71-.49*t)+(vec3(a,0.,v)-vec3(.5,0.,.5))*.55;
  }else if(id==1){
-   float pat=smoothstep(.56,.81,a+b*.085);
-   m.albedo=mix(vec3(.96,.621,.278),vec3(.179,.072,.028),pat);
-   m.rough=.172+.167*pat+b*.115;
-   m.metal=1.;bump*=.235;
+   // Fine crossed lap marks and irregular planishing under a polished edge.
+   float grainA=noise(p*vec3(32.,415.,86.));
+   float grainB=noise(p.yzx*vec3(41.,295.,101.));
+   float cuts=smoothstep(.73,.97,max(grainA,grainB));
+   float pat=smoothstep(.53,.78,a+.12*b)*smoothstep(.29,.70,b+.07*f);
+   float hammer=noise(p*22.+.19);
+   m.albedo=mix(vec3(1.,.71,.29),vec3(.23,.09,.033),pat*.84);
+   m.metal=1.;
+   m.rough=.136+.132*hammer+.19*pat+.086*cuts+.047*grainA;
+   bump=bump*.145+vec3(hammer-.5,grainA-.5,grainB-.5)*.032;
  }else if(id==3){
-   m.albedo=vec3(.132,.003,.007)*(.58+a);
-   m.emission=m.albedo*sq(a)*1.58;
-   m.rough=.13+.11*b;bump*=.077;
+   float vein=fb(p*24.+9.,4);
+   m.albedo=vec3(.109,.002,.006)*(.59+.71*vein);
+   m.rough=.095+.045*b+.024*f;
+   bump*=.045;
  }else if(id==4){
    m.emission=vec3(6.,1.025,.149)*(.68+a)*(.92+.17*sin(6.*clock+p.y*6.)+.11*sin(clock*11.+p.y*12.));bump*=.145;
  }else if(id==6){
-   m.albedo*=.32+a*.63;m.rough=.73;bump*=1.86;
+   // Eroded joints, raised terraces and small deposits of cooled lava.
+   vec3 layer=p+vec3(.31,.2,.29)*fb(p*.57,4);
+   float fracture=edge(layer*vec3(.97,.74,.97));
+   float bedding=fb(layer*vec3(.94,5.4,1.13),4);
+   float recess=exp(-fracture*25.);
+   float slab=smoothstep(.26,.72,bedding+.14*a);
+   float worn=.44+.63*noise(layer*8.2)+.18*b;
+   m.albedo=mix(vec3(.019,.013,.026),vec3(.159,.126,.14),slab)*worn*(1.-.81*recess);
+   m.rough=.58+.29*bedding-.22*exp(-abs(p.y)*4.);
+   bump*=.69+1.41*recess;
+   bump.y+=.31*(bedding-.48);
+   m.emission=vec3(.77,.082,.018)*exp(-max(0.,p.y)*1.6)*recess*smoothstep(.47,.68,a);
+
  }else{
    vec3 w=p+.31*vec3(fb(p*1.64,5),fb(p*2.+7.,5),fb(p*2.55+12.,4))+.037*a+.009*b;
    float e=edge(w*.705);
@@ -577,14 +648,33 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
  if(nearHit)n=normalize(n+bump);
  return m;
 }
+// Reflections from the bright rims of the sky and molten horizon.
+// Use the refracted view to move the red internal reflections across
+// each cut of the jewel as the camera travels around the head.
+vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m){
+ vec3 r=reflect(-v,n);
+ float strip=exp(-sq((r.x+.52)*13.)-sq((r.y-.43)*2.2))*smoothstep(-.1,.5,r.z);
+ float rim=exp(-sq((r.y-.045)*22.));
+ float catchlight=exp(-sq((r.x-.71)*23.)-sq((r.y-.28)*5.1))*smoothstep(.04,.63,r.z);
+ vec3 cards=vec3(1.,.94,.84)*(strip*1.41+catchlight*.8)+vec3(.54,.19,.041)*rim;
+ if(k==1)return m.albedo*cards*(1.-m.rough);
+ vec3 rayIn=refract(-v,n,.568);
+ vec3 interior=p+rayIn*.133;
+ float depth=fb(interior*19.5,4);
+ float red=pow(saturate(dot(rayIn,normalize(vec3(.4,-.58,-.86)))),7.);
+ float glint=pow(saturate(dot(r,normalize(vec3(.69,-.61,.53)))),21.);
+ float fire=.021+.72*red*depth+.53*glint+.19*sq(depth);
+ return vec3(fire,.006*fire,.036*fire)+cards*.39;
+}
 vec3 waterline(vec3 uv,vec3 p,vec3 geom,inout vec3 n,inout Material mat,
-                 float phase,out float wet) {
+                 float phase,bool rock,out float wet) {
  float gap=p.y-surfaceY(p.xz,phase);
  float tide=-gap,stain=-gap;
  for(int i=1;i<=18;i++){
    float age=float(i)*.2;
    float past=phase-age*PI/8.;
-   float previous=surfaceY(turn(uv.xz,yaw(past)),past)-lift(past)-uv.y;
+   float previous=rock ? surfaceY(p.xz,past)-p.y :
+      surfaceY(turn(uv.xz,yaw(past)),past)-lift(past)-uv.y;
    tide=max(tide,previous-.049*age);
    stain=max(stain,previous-.019*age);
  }
@@ -605,7 +695,7 @@ vec3 waterline(vec3 uv,vec3 p,vec3 geom,inout vec3 n,inout Material mat,
  n=smoothN;
  mat.albedo*=1.-.49*soaked-.22*wet;
  mat.rough=mix(mat.rough,.176+.074*fine,wet);
- return vec3(1.67,.347,.05)*(lip*.48+ridge*(.009+.028*fine))+vec3(.32,.067,.019)*run;
+ return (rock?.29:1.)*vec3(1.67,.347,.05)*(lip*.48+ridge*(.009+.028*fine))+vec3(.32,.067,.019)*run;
 }
 varying vec3 world, rest, surfaceNormal;
 varying float id, alive;
@@ -637,9 +727,10 @@ void main(){
  if(dot(v,geom)<0.)geom=-geom;
  vec3 n=geom;
  Material m=material(k,rest,n,true,phase);
+ if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m);
  float wet=0.;
- if(k<=2 && k!=1 && world.y<.74)
-   m.emission+=waterline(rest,world,geom,n,m,phase,wet);
+ if((k==0||k==2||k==6) && world.y<.74)
+   m.emission+=waterline(rest,world,geom,n,m,phase,k==6,wet);
  if(k==4){
    m.emission*=alive;
    if(rest.z<.15)m.emission*=.45;
@@ -660,6 +751,10 @@ void main(){
  }
  if(k==5){
    float r=length(world.xz);
+   float dist=smoothstep(18.,55.,length(cameraPosition-world));
+   float hot=fb(world*vec3(.62,.6,1.2)+.34*sin(phase*2.),3);
+   m.emission=mix(m.emission,vec3(.17,.022,.01)+vec3(2.14,.475,.074)*hot*hot,.84*dist);
+   m.rough+=.16*dist;
    bounce*=smoothstep(2.,4.,r);
    m.emission*=.82+.18*smoothstep(2.,4.,r);
  }
@@ -680,7 +775,7 @@ void main(){
    c+=glow*vec3(.79,.121,.026)*(m.albedo+.021);
  }
  float depth=length(world-cameraPosition);
- float fog=k==6 ? 1.-exp(-.026*max(depth-19.,0.)) : (k==5?.23*smoothstep(15.,55.,depth):.002);
+ float fog=k==6 ? (1.-exp(-.026*max(depth-19.,0.)))*(.145+.32*exp(-max(world.y,0.)*.54)) : (k==5?.23*smoothstep(15.,55.,depth):.002);
  c=mix(c,vec3(.635,.085,.037),fog);
  if(clay>.5) c=(.26+ks*.75*max(0.,dot(geom,keyLight)))*(k==1?vec3(.46,.263,.076):vec3(.34,.236,.203));
  gl_FragColor=vec4(c,depth);
@@ -753,13 +848,50 @@ const uniforms={
   inverseCamera:{value:new T.Matrix4()}
 }
 const solid=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide})
-let edges, monument
+let edges, monument, bounds
+// Keep the entire visible crown within the guided and hand-orbited frame.
+// Compress the actual vertices into small occupied cells. Project their
+// conservative bounds at the home distance so deliberate zoom still works.
+function makeBounds(data){
+ const boxes=new Map()
+ for(let i=0;i<data.length;i+=8){
+   const x=data[i],y=data[i+1],z=data[i+2]
+   if(y<-.18)continue
+   const id=Math.floor(x*6)+128*(Math.floor(y*6)+128*Math.floor(z*6))
+   const b=boxes.get(id)
+   if(!b)boxes.set(id,[x,y,z,x,y,z])
+   else {
+     b[0]=min(x,b[0]);b[1]=min(y,b[1]);b[2]=min(z,b[2])
+     b[3]=max(x,b[3]);b[4]=max(y,b[4]);b[5]=max(z,b[5])
+   }
+ }
+ return Float32Array.from([...boxes.values()].flat())
+}
+function frameSlope(camera,phase,base){
+ const angle=.16*sin(phase)+.036*sin(phase*2)
+ const height=.115+.114*sin(phase*2)+.029*sin(phase*3)
+ const model=new T.Matrix4().makeRotationY(-angle).setPosition(0,height,0)
+ const m=camera.matrixWorldInverse.clone().multiply(model).elements
+ const slack=max(0,17.98-camera.position.distanceTo(orbit.target))
+ let slope=base
+ for(let i=0;i<bounds.length;i+=6){
+   const x=(bounds[i]+bounds[i+3])*.5,y=(bounds[i+1]+bounds[i+4])*.5,z=(bounds[i+2]+bounds[i+5])*.5
+   const u=bounds[i+3]-x,v=bounds[i+4]-y,w=bounds[i+5]-z
+   const depth=slack-(x*m[2]+y*m[6]+z*m[10]+m[14])-abs(m[2])*u-abs(m[6])*v-abs(m[10])*w
+   const right=abs(x*m[0]+y*m[4]+z*m[8]+m[12])+abs(m[0])*u+abs(m[4])*v+abs(m[8])*w
+   const up=abs(x*m[1]+y*m[5]+z*m[9]+m[13])+abs(m[1])*u+abs(m[5])*v+abs(m[9])*w
+   slope=max(slope,right/(.92*depth*camera.aspect),up/(.92*depth))
+ }
+ return slope
+}
+
 function build(){
   const group=sculpt(!full)
   const sea=group.children.find(o=>o.material?.userData.id===5).geometry.attributes.position
   const side=Math.sqrt(sea.count)
-  const heights=Float32Array.from({length:sea.count},(_,i)=>sea.getY(i))
-  const tide=new T.DataTexture(heights,side,side,T.RedFormat,T.FloatType)
+  const heights=new Float32Array(sea.count*4)
+  for(let i=0;i<sea.count;i++)heights.set([sea.getX(i),sea.getY(i),sea.getZ(i)],4*i)
+  const tide=new T.DataTexture(heights,side,side,T.RGBAFormat,T.FloatType)
   tide.needsUpdate=true
   uniforms.tide={value:tide};uniforms.side={value:side}
   let count=0
@@ -798,6 +930,7 @@ function build(){
     count+=ni/3
     if(head){
       monument=model
+      bounds=makeBounds(data)
       const skin=new T.BufferGeometry()
       skin.setAttribute('position',geo.attributes.position)
       skin.setIndex(new T.BufferAttribute(index.subarray(0,meshes[0].geometry.index.count),1))
@@ -898,10 +1031,13 @@ function render(now){
    camera.position.set(radius*sin(a)+orbit.target.x,3.12+rise,radius*cos(a))
    camera.lookAt(orbit.target)
  }
- const fov=mode==='edges'?32:mode==='wet'?21:guided?30.4:32.5
- const fit=mode==='edges'?1:mode==='wet'?1.15:1.2
- camera.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(fov*PI/360)*Math.max(1,fit/camera.aspect)))
- camera.updateProjectionMatrix();camera.updateMatrixWorld()
+ const fov=mode==='edges'?32:mode==='wet'?21:30.4
+ const fit=mode==='edges'?1:mode==='wet'?1.15:1.245
+ camera.updateMatrixWorld()
+ let slope=Math.tan(fov*PI/360)*max(1,fit/camera.aspect)
+ if(mode!=='wet'&&mode!=='edges')slope=frameSlope(camera,uniforms.phase.value,slope)
+ camera.fov=T.MathUtils.radToDeg(2*Math.atan(slope))
+ camera.updateProjectionMatrix()
  uniforms.inverseCamera.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
  renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,camera)
  renderer.setRenderTarget(null);renderer.clear();renderer.render(screen,lens)

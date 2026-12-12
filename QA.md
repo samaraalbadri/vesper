@@ -29,3 +29,7 @@ node motion-check.mjs
 The local 1200 × 800 Chrome test with audio ran for 16.9 seconds after startup. It crossed the 16-second wrap at 27.4 frame responses per second with a 68 ms maximum interval. The three 48 kHz layers started at the same Web Audio time and offset. The test checked their lifetimes on pause, mute, resume and return from mesh inspection. No console errors occurred. Timing depends on system load.
 
 The local film gained a 16-second stereo AAC track at −21.3 LUFS integrated with a −2.2 dB true peak. A SHA-256 comparison verified that the original H.264 stream was unchanged when adding audio. The public page uses a smaller encode of those 384 frames. The earlier visual scores cover the sculpture render only.
+
+## Refined crown and outcrops
+
+Both resolutions have 1,693 mounted meshes in one contact group. All 14 hanging drops cleared the waves at each of the 384 sample times. Minimum clearance was 9.3 cm on the full mesh. Conservative projection checks covered 384 times on each of four browser aspect ratios, 360 additional orbit positions across five elevations, and all 288 wide frames in the 20-second cut. The two intentional detail shots comprise the remaining 192 frames. Manual zoom and detail views allow deliberate cropping.
