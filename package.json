@@ -1,0 +1,15 @@
+{
+  "name": "vesper-oracle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "make serve",
+    "render": "make hero"
+  },
+  "dependencies": {
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "three-mesh-bvh": "^0.10.1"
+  }
+}

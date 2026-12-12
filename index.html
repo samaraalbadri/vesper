@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vesper · The Sunken Oracle</title>
+<meta name="description" content="A procedural Three.js sculpture and a 16-second film rendered with a custom Metal 4 path tracer. Explore the mesh and read the source.">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{background:#10080c;color:#fff4df;margin:0;height:100dvh;overflow:hidden}
+video,canvas{width:100%;height:100%;object-fit:contain;touch-action:manipulation;cursor:pointer}
+canvas{cursor:grab;touch-action:none}canvas:active{cursor:grabbing}[hidden]{display:none}
+nav{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;padding:4px;gap:3px;border:1px solid #ffd8aa42;border-radius:60px;background:#170a09cf;backdrop-filter:blur(12px);transition:opacity .4s}
+button,a{cursor:pointer;color:inherit;border:none;background:none;border-radius:50%;display:grid;place-items:center;width:43px;height:43px;padding:0}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+button:hover,a:hover,[aria-pressed=true]{background:#ffcc9140}
+nav.idle:not(:hover):not(:focus-visible):not(:has(:focus-visible)){opacity:0;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
+</head><body>
+<video id="film" loop muted playsinline autoplay src="./renders/Vesper.mp4" aria-label="Vesper, rendered with Metal 4. Tap for sound."></video>
+<canvas hidden aria-label="Three.js sculpture. Drag to rotate and scroll to zoom."></canvas>
+<nav aria-label="View and source">
+<button id="play" title="Play or pause film (Space)" aria-label="Play or pause film"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+<button id="audio" title="Sound (A)" aria-label="Sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="volume" d="m16 10 5 5m0-5-5 5"/></svg></button>
+<button id="model" title="Orbit the Three.js model (M)" aria-label="Orbit Three.js model" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg></button>
+<button id="edges" title="Face triangles (T)" aria-label="Face triangles" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20zM7 11.5h10L12 20z"/></svg></button>
+<a title="Read the source on GitHub" aria-label="Read the source on GitHub" href="https://github.com/samaraalbadri/vesper#source" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg></a>
+</nav>
+<script type="module">
+const $ = s=>document.querySelector(s)
+const film=$('video'), canvas=$('canvas'), bar=$('nav')
+let timer, mode='', study, loading
+function reveal(){
+  clearTimeout(timer)
+  bar.classList.remove('idle')
+  timer=setTimeout(()=>{if(mode||!film.paused)bar.classList.add('idle')},2900)
+}
+for(const e of ['pointermove','pointerdown','keydown']) addEventListener(e,reveal)
+function status(){
+  $('#play path').setAttribute('d',film.paused?'M6 4v16l13-8z':'M8 5v14M16 5v14')
+  $('#audio').setAttribute('aria-pressed',String(!film.muted))
+  $('#volume').setAttribute('d',film.muted?'m16 10 5 5m0-5-5 5':'M16 8q4 4 0 8M19 5q7 7 0 14')
+  for(const id of ['edges','model']) $('#'+id).setAttribute('aria-pressed',String(mode===id))
+}
+function play(){
+  if(mode){view('');return}
+  if(film.paused) film.play().catch(reveal)
+  else film.pause()
+}
+function sound(){
+  film.muted=!film.muted
+  if(mode)view('')
+  else if(film.paused)film.play().catch(reveal)
+  status()
+}
+async function view(next){
+  mode=next===mode?'':next
+  status()
+  if(!mode){
+    study?.('')
+    film.hidden=false
+    film.play().catch(reveal)
+    return
+  }
+  film.pause()
+  try{
+    loading??=import('./inspect.mjs').then(m=>m.createStudy(canvas))
+    study=await loading
+    if(mode){film.hidden=true;study(mode)}
+  }catch(err){console.error(err);loading=null;view('')}
+}
+film.onclick=sound
+film.onpause=film.onplay=film.onvolumechange=status
+$('#play').onclick=play
+$('#audio').onclick=sound
+for(const id of ['edges','model'])$('#'+id).onclick=()=>view(id)
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.code==='Space'){e.preventDefault();play()}
+  if(e.code==='KeyA')sound()
+  if(e.code==='KeyT')view('edges')
+  if(e.code==='KeyM')view('model')
+  if(e.code==='Escape')view('')
+})
+status();reveal()
+if(location.hash==='#triangles')view('edges')
+if(location.hash==='#model')view('model')
+</script></body></html>

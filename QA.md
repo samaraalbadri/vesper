@@ -1,0 +1,31 @@
+# Vesper verification
+
+## Waterline version
+
+Two independent Dream Loop reviewers scored the latest wetness pass **8.4 and 8.1 out of 10**. The lower score, **8.1**, is recorded for this build. Reviewers evaluated the rendered scene against the approved Vesper composition. The Pinterest artwork was inspiration only.
+
+Both saw the dark, reflective strip on exposed stone. In wide views the orange reflection is stronger than the wet trail and can suggest a slight gap over a dark trough. Neither reviewer observed an actual opening. Fine gold edges can show aliasing or speckle in live close-ups, and the hottest fire loses some detail.
+
+Visual review used sampled frames at front, side, rear, overhead and close-up views, including the waterline and jewelry. Continuous playback and full-film measurements were automated. Reviewers did not visually inspect every frame.
+
+## Checks
+
+Run these after installing dependencies and building the scene.
+
+```sh
+make all
+node contacts.mjs --live
+node contacts.mjs
+node motion-check.mjs
+```
+
+- Both mesh resolutions returned one connected group for 1,676 sculpt and hardware meshes. Earlier detached studs and low hanging drops were corrected. Connectivity checks show contact, without proving every overlap is intended.
+- Both resolutions were tested at 384 animation times. Minimum measured pendant clearance over the moving sea was 9.7 cm in interactive geometry and 9.3 cm at full detail. The visible sculpture stayed within the guided camera's frame. The W view deliberately crops to the chin.
+- Automated uninterrupted viewer test measured 805 frames over roughly 20 seconds, including one loop boundary, at 40.2 fps with zero failed frames. Frame rate depends on viewport and GPU load.
+- Export checked at 1620 × 1080, 24 fps, 16 seconds, 384 frames. No adjacent duplicates. The mean absolute pixel luminance difference was 4.85 at the median and 7.10 at the loop boundary on a 0–255 scale. The largest change in frame-average luminance was 1.18.
+
+## Sound and geometry inspection update
+
+The local 1200 × 800 Chrome test with audio ran for 16.9 seconds after startup. It crossed the 16-second wrap at 27.4 frame responses per second with a 68 ms maximum interval. The three 48 kHz layers started at the same Web Audio time and offset. The test checked their lifetimes on pause, mute, resume and return from mesh inspection. No console errors occurred. Timing depends on system load.
+
+The local film gained a 16-second stereo AAC track at −21.3 LUFS integrated with a −2.2 dB true peak. A SHA-256 comparison verified that the original H.264 stream was unchanged when adding audio. The public page uses a smaller encode of those 384 frames. The earlier visual scores cover the sculpture render only.
