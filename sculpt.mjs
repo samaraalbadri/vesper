@@ -180,7 +180,7 @@ export function sculpt(preview=false){
  ball(3,V(0,1.428,2.244),.196,.332,.126)
  for(let i=0;i<30;i++)ball(1,V(.273*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.193),i%5?.021:.044)
  wire(1,10,t=>V(0,.848+t*.27,2.196),.023)
- ball(4,V(0,.872,2.205),.048,.104,.048)
+ ball(1,V(0,.872,2.205),.048,.104,.048)
  // Catenaries between alternate spines. Stagger the beads against each nested arc.
  for(let i=-16;i<16;i+=2){
   const angle=i*tau/56

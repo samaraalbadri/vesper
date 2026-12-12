@@ -1,20 +1,22 @@
 # Vesper
 
-[Play the film](https://samaraalbadri.github.io/vesper/) · [Explore the 3D sculpture](https://samaraalbadri.github.io/vesper/#model) · [See the triangles](https://samaraalbadri.github.io/vesper/#triangles)
+[Live scene](https://samaraalbadri.github.io/vesper/) · [Read the HTML and shaders](index.html) · [See the triangles](https://samaraalbadri.github.io/vesper/#triangles) · [Full mesh](https://samaraalbadri.github.io/vesper/?full)
 
-The sculpture, waves, fire, sky, and materials are generated in code. The full scene has **5,395,112 triangles**. The soundtrack uses four field recordings.
+Every frame on the public page is drawn live with Three.js and WebGL 2. The sculpture, waves, fire, sky, materials and camera motion are generated in the HTML. No video, images or external models are needed. The only imports are local copies of Three.js and its OrbitControls and SimplexNoise modules. Sound uses field recordings.
 
-GitHub Pages opens on a 16-second film rendered on a Mac. Tap the film for sound. Use **M** for a live Three.js model or **T** to see the individual triangle edges on the cheek. Drag to orbit and scroll or pinch to zoom. **Esc** returns to the film. The icon controls reappear on pointer movement or touch. Phones use the lighter mesh for inspection. The inspection modes use simple lighting to make the geometry easy to see.
+Drag to orbit, scroll or pinch to zoom, click for audio, **A** to mute, **W** for the waterline, **M** for the clay model, **T** to see the triangles and **Esc** for the guided shot. Space pauses playback.
+
+Open the browser’s developer tools and inspect Network as you reload. You can also check the triangle count in the canvas element’s data-triangles attribute. The interactive mesh uses 1,297,094 triangles. The optional full build uses 5,395,112 and requires more GPU memory.
 
 ## Source
 
-- [Public HTML viewer](index.html) and [interactive Three.js model](inspect.mjs)
+- [Public HTML including scene geometry, shaders and playback](index.html)
 - [Sculpture geometry](sculpt.mjs) and [mesh export](bake.mjs)
 - [Metal 4 renderer](native/main.mm) and [GPU shader code](native/trace.metal)
-- [Local HTML viewer](viewer.html), [local server](server.mjs) and [movie export](movie.mjs)
+- [Local HTML viewer](viewer.html), [local server](server.mjs) and [16-second loop](movie.mjs) and [20-second demo renderer](demo.mjs)
 - [Web Audio playback](sound.mjs), [field recording mix](audio/mix.py) and [credits](CREDITS.md)
 
-To run just the public site locally, serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [the page](http://127.0.0.1:8000/). To regenerate the geometry and run the animated Metal path tracer, follow the Mac instructions below. The native renderer never loads the film as an input.
+To run just the public site locally, serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [the page](http://127.0.0.1:8000/). To regenerate the geometry and run the animated Metal path tracer, follow the Mac instructions below. The Mac renderer traces multiple bounces of light with Metal 4. The WebGL version approximates reflected light and uses object-space depth maps for shadows.
 
 ## Local Metal viewer
 
@@ -40,7 +42,7 @@ npm ci
 npm start
 ```
 
-The build writes generated geometry and the native renderer to .cache. Run `npm run render` for a 3840 × 2560 still. Run `make all && node movie.mjs` for a fresh film with FFmpeg and libx264 installed. These commands replace their respective exports under renders. Rendering while playing the live scene can reduce playback speed.
+The build writes generated geometry and the native renderer to .cache. Run `npm run render` for a 3840 × 2560 still. Run `make all && node movie.mjs` for the original loop or `make all && node demo.mjs` for the 20-second cut. Both require FFmpeg and libx264. These commands replace their respective exports under renders. Rendering while playing the live scene can reduce playback speed.
 
 The three stereo loops are included. To remix them from the takes, use Python with NumPy, SciPy and FFmpeg and run `python3 audio/mix.py`. The mixer follows wave arrivals at three points near the jaw and the power cycles of two flame vents. W brings the close water layer forward.
 
