@@ -121,6 +121,8 @@ async function inspect(){
       void main(){mat=kind;point=position;norm=normal;gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);}`,
     fragmentShader:`varying float mat; varying vec3 norm; varying vec3 point;
     void main(){
+      // Animated droplets encode launch parameters in the rest mesh.
+      if(mat>8.5)discard;
       vec3 V=normalize(cameraPosition-point);
       vec3 N=normalize(norm); if(dot(V,N)<0.)N=-N;
       float shine=pow(max(0.,dot(N,normalize(V+normalize(vec3(-.6,.8,.5))))),23.);

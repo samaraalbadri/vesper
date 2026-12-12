@@ -21,6 +21,10 @@ int main(int argc,char** argv){@autoreleasepool{
  auto code=[NSString stringWithContentsOfFile:@"native/trace.metal" encoding:NSUTF8StringEncoding error:&err];
  check(code!=nil,err.description);
  auto opt=[MTLCompileOptions new]; opt.languageVersion=MTLLanguageVersion4_0;
+ // Preserve finite ray contributions across divergent material branches.
+ opt.optimizationLevel=MTLLibraryOptimizationLevelSize;
+ opt.mathMode=MTLMathModeSafe;
+ opt.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;
  auto lib=[device newLibraryWithSource:code options:opt error:&err];
  check(lib!=nil,err.description);
  auto pipeline=[device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"integrate"] error:&err];

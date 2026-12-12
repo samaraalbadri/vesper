@@ -43,8 +43,8 @@ export function sculpt(preview=false){
  const simplex=new SimplexNoise({random}), noise=(x,y,z)=>simplex.noise3d(x,y,z)
  const scene=new T.Scene(),head=new T.Group();head.rotation.x=-.304;head.position.y=1.876;scene.add(head)
  let parent=head
- const mats=[0x51434b,0xd29046,0x221b26,0x520e08,0xffac4c,0x261823,0x1f1722,0x842113].map((color,i)=>{
-   const m=new T.MeshStandardMaterial({color,roughness:[.53,.32,.39,.22,.3,.37,.75,.32][i],metalness:i===1?1:0,side:T.DoubleSide})
+ const mats=[0x51434b,0xd29046,0x221b26,0x520e08,0xffac4c,0x261823,0x1f1722,0x842113,0x9c4218,0xe8842f].map((color,i)=>{
+   const m=new T.MeshStandardMaterial({color,roughness:[.53,.32,.39,.22,.3,.37,.75,.32,.32,.29][i],metalness:i===1?1:0,side:T.DoubleSide})
    if(i===4)m.emissive.setRGB(6,1.1,.11)
    m.userData.id=i;return m
  })
@@ -335,11 +335,11 @@ export function sculpt(preview=false){
  }
  // A broad angular foot supports a chipped, raked crest. Horizontal
  // sections shrink monotonically at the cap, independent of surface wear.
- function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false){
+ function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false,bench=false){
    const px=d*sin(a),pz=d*cos(a),angle=a+azimuth
    const sides=5+Math.floor(random()*3),twist=random()*tau
    const rise=h+1.6
-   const count=channel?158:h>4?51:21,levels=channel?143:h>4?44:19
+   const count=channel?158:bench?40:h>4?51:21,levels=channel?143:bench?32:h>4?44:19
    const rock=surface(6,preview?count:Math.ceil(count*1.6),preview?levels:Math.ceil(levels*1.75),(u,t)=>{
      const b=u*tau,dx=sin(b),dz=cos(b)
      const facet=b*sides+twist
@@ -348,16 +348,21 @@ export function sculpt(preview=false){
      const flake=noise(px+dx*6,pz+dz*6,t*5.4)
      const bed=abs(sin(13*t+.37*dx+f*.39+twist))
      const taper=h>3&&!channel?(1-t)*(1+(.49+.57*cos(twist))*t)+.113*step(.25,.61,t)*step(1,.65,t):1-cap*t-(1-cap)*pow(t,channel?21:8)
-     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))
+     const scar=abs(noise(px+dx*4.3,pz+dz*4.3,t*7.4+.34*f))
+     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))*(.94+.081*step(.035,.31,scar))
      const fault=h>3&&!channel?.114*step(.77,.71,t)*step(.49,.54,t)+.089*step(.31,.28,t):0
-     const scale=polygon*(taper+fault)*edge*step(0,.063,t)
+     // Worn shoreline blocks widen under the water. Ease the final
+     // rings across the cap to avoid a flat, jutting shelf at low tide.
+     const level=bench?1-sq(1-t):t
+     const worn=(.76+.24*polygon)*(1+.067*f+.029*flake-.034*bed+.035*sin(3*b+twist)-.031*scar)
+     const scale=bench?worn*sqrt(max(0,1-pow(level,3.2)))*step(0,.2,t):polygon*(taper+fault)*edge*step(0,.063,t)
      const notch=channel?.17*bell(dx*4)*step(.21,.9,-dz):0
      // Preserve ordered sections across the molten apron, including
      // its steep sides. This prevents a narrow fold at the bank.
      const flowFace=channel?step(.34,.87,-dz):0
      const x=width*dx*(scale*(1-flowFace)+taper*step(0,.063,t)*flowFace)
      let z=depth*dz*scale*(1-notch)
-     const y=rise*t-1.6
+     const y=rise*level-1.6
      if(channel&&dz<0){
        // Extrude a rounded, flaring tongue from the same cliff grid.
        // It rolls out into the lake below the lowest trough.
@@ -366,11 +371,18 @@ export function sculpt(preview=false){
        const sheet=bell(off/(.52+.82*apron))*step(0,.65,-dz)*step(0,.09,t)*step(1,.92,t)
        const flow=-3.21-.14*sin(2*y+a)-1.74*apron-.074*flake
        z=z*(1-flowFace)+flowFace*depth*dz*taper*(.795+.039*flake)*step(0,.063,t)
+       // Broken cooling ledges are real relief. The molten channel
+       // rounds them away progressively towards the middle of the sheet.
+       const fissure=abs(noise(px+1.86*x,y*.59,pz))
+       const terrace=abs(noise(x*.83,y*2.21+.28*x,pz))
+       const chips=noise(x*3.59,y*4.12,px)
+       const strata=.11*step(.05,.24,fissure)+.062*step(.025,.31,terrace)+.032*chips
+       z-=strata*flowFace*(1-sheet)*step(0,.11,t)*step(1,.86,t)
        z+=min(0,flow-z)*sheet
      }
      const ax=x+rake*y
      // A shear across the complete block preserves horizontal section order.
-     const ledge=channel?0:(.14+.16*sin(twist))*ax+.17*z
+     const ledge=channel?0:(bench?.32:1)*((.14+.16*sin(twist))*ax+.17*z)
      return V(px+ax*cos(angle)+z*sin(angle),y+ledge,pz-ax*sin(angle)+z*cos(angle))
    })
    rock.name=channel?'Spillway':'Basalt'
@@ -406,7 +418,7 @@ export function sculpt(preview=false){
    for(let k=0;k<23;k++){
      const dir=k%2?1:-1
      const x=2.75+random()*5.8
-     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21)
+     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21,false,true)
    }
  }
  seed=landscapeSeed
@@ -417,6 +429,69 @@ export function sculpt(preview=false){
    const y=.071*noise(x*.397,z*.48,0)+.023*noise(x*1.04,z*1.41,6)+.02*noise(x*2,z*3.4,51)+.013*noise(x*6,z*8,2)+.011*noise(x*13,z*12,3)
    return V(x,y,z)
  },false)
+ // Trace the waterline of each rock near a fall. Extend a low, irregular
+ // sheet through the bank and taper it below the moving lake. No decals.
+ const shoreSeed=seed
+ const mouths=[[-2.154,29],[-.36,32],[1.76,30]]
+ for(const rock of scene.children.slice(1)){
+   if(!['Basalt','Spillway'].includes(rock.name))continue
+   const g=rock.geometry,P=g.attributes.position,count=g.index.getX(2)
+   const cx=P.getX(0),cz=P.getZ(0)
+   const distance=(x,z)=>min(...mouths.map(([a,d])=>Math.hypot(x-(d-4.13)*sin(a),z-(d-4.13)*cos(a))))
+   if(distance(cx,cz)>8.4)continue
+   const rim=[]
+   for(let i=0;i<count;i++){
+     let hi=i+count
+     while(hi<P.count&&P.getY(hi)<0)hi+=count
+     if(hi>=P.count)break
+     const lo=hi-count,t=-P.getY(lo)/(P.getY(hi)-P.getY(lo))
+     rim.push(V().fromBufferAttribute(P,lo).lerp(V().fromBufferAttribute(P,hi),t))
+   }
+   if(rim.length!==count||rim.every(p=>distance(p.x,p.z)>4.8))continue
+   function edge(u){
+     const n=u*count,i=Math.floor(n)%count
+     const p=rim[i].clone().lerp(rim[(i+1)%count],n-Math.floor(n))
+     const out=V(p.x-cx,0,p.z-cz).normalize()
+     const r=distance(p.x,p.z)
+     const weight=step(.18,1.15,r)*step(5.1,3.7,r)
+     return {p,out,weight}
+   }
+   const samples=min(count,rock.name==='Spillway'?120:26)
+   // Subdivide in proportion to shoreline length. Large blocks need
+   // extra spans to keep the crest round when viewed from water level.
+   const perimeter=rim.reduce((s,p,i)=>s+p.distanceTo(rim[(i+1)%count]),0)
+   const spans=Math.ceil(perimeter/(preview?.059:.039))
+   const lip=surface(8,spans,preview?13:18,(u,v)=>{
+     const {p,out,weight}=edge(u)
+     const width=.92+.24*noise(p.x*2.1,.33,p.z*2.1)
+     const lobes=step(-.51,.57,noise(p.x*1.52,8,p.z*1.52))
+     const height=(.057+.153*lobes+.036*noise(p.x*4.1,2,p.z*4.1))
+     p.addScaledVector(out,(v-.3)*width)
+     p.y=weight*height*bell((v-.31)/.31)-.032-.044*step(.68,1,v)-.26*step(.23,0,v)
+     return p
+   })
+   lip.name='Wave run-up'
+   // Short fans of molten droplets depart along the local outward
+   // direction. Quantized centers keep every vertex of a drop in phase.
+   for(let i=0;i<samples;i++){
+     const {p,out,weight}=edge((i+random())/samples)
+     if(weight<.42||random()>.69)continue
+     const heading=Math.atan2(out.x,out.z)
+     const birth=random()
+     const groupSize=3+Math.floor(4*random())
+     for(let j=0;j<groupSize;j++){
+       const center=p.clone().addScaledVector(out,.068+.087*random())
+       center.x+=(random()-.5)*.12
+       center.z+=(random()-.5)*.12
+       // Integer encodes heading, fraction encodes launch time.
+       center.y=Math.round((heading+PI+(random()-.5)*1.15)*16)+(birth+.11*random())%1
+       center.multiplyScalar(4096).round().multiplyScalar(1/4096)
+       const drop=add(new T.SphereGeometry(.01,preview?7:10,preview?5:7),9,center)
+       drop.name='Spatter'
+     }
+   }
+ }
+ seed=shoreSeed
  // Patches of wrinkled cooling slag and suspended incandescent grit.
  for(let i=0;i<190;i++){
    const x=random()*31-15,z=random()*25-14

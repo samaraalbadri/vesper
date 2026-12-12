@@ -19,12 +19,12 @@ inline float noise(float3 p){
  float4 c=mix(a,b,x.z);
  return mix(mix(c.x,c.y,x.x),mix(c.z,c.w,x.x),x.y);
 }
-float fb(float3 p,int n=5){
+__attribute__((noinline)) float fb(float3 p,int n=5){
  float sum=0,a=.53;
  for(int i=0;i<n;i++){sum+=a*noise(p);p=p.zxy*2.09+11.73;a*=.486;}
  return sum;
 }
-float edge(float3 p){
+__attribute__((noinline)) float edge(float3 p){
  float a=12,b=12;
  int3 k=int3(floor(p));float3 f=fract(p);
  for(int z=-1;z<=1;z++)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
@@ -51,6 +51,12 @@ float3 wave(float2 p,float t){
  float2 slope=g.x*float2(1.83,1.29)+g.y*float2(-2.9,2.13)+g.z*6.45*p/max(.01f,r)+g.w*float2(3.1,8.2);
  return float3(dot(amp,sin(a)),slope);
 }
+float surfaceY(float2 p,float phase,device const Vertex* sea,uint side);
+float surge(float2 center,float t){
+ float swell=sin(dot(center,float2(1.8f,2.3f))-7.f*t)+.68*sin(dot(center,float2(-3.8f,2.1f))-10.f*t);
+ float beat=.5+.5*sin(dot(center,float2(3.11f,-1.48f))-13.f*t+.47*swell);
+ return .28+.83*smoothstep(-.14,1.63f,swell)+.37*beat*beat;
+}
 // Preserve the rest pose. Every frame displaces the same indexed geometry
 // before the Metal 4 acceleration structure is refit in place.
 kernel void animate(device Vertex* live [[buffer(1)]],constant Frame& f [[buffer(3)]],device const Vertex* rest [[buffer(5)]],uint k [[thread_position_in_grid]]){
@@ -70,6 +76,27 @@ kernel void animate(device Vertex* live [[buffer(1)]],constant Frame& f [[buffer
    v.p.y+=w.x;
    v.n.xyz=normalize(v.n.xyz+float3(-w.y,0,-w.z)*sign(v.n.y));
  }
+ if(v.p.w==8.f){
+   float energy=surge(v.p.xz,t);
+   float local=v.p.y;
+   v.p.y=surfaceY(v.p.xz,t,rest+f.water,f.side)+min(local,0.f)+max(local,0.f)*energy;
+ }else if(v.p.w==9.f){
+   float3 center=v.p.xyz-.01*v.n.xyz;
+   float packedHeight=floor(center.y*4096.f+.5)/4096.f;
+   float seed=fract(packedHeight);
+   float heading=floor(packedHeight)/16.f-PI;
+   float2 base=floor(center.xz*4096.f+.5)/4096.f;
+   float period=14.f;
+   float u=fract(t*period/(2.f*PI)+seed);
+   float birth=t-u*2.f*PI/period;
+   float force=surge(base,birth);
+   float speed=(2.05f+.74*sin(seed*714.f))*(.51+.69*force);
+   float age=u*16.f/period;
+   float size=.003+.009*fract(seed*71.f);
+   float2 slide=float2(sin(heading),cos(heading))*age*(.56+.87*fract(seed*13.f));
+   v.p.xz=base+slide+v.n.xz*size;
+   v.p.y=surfaceY(base,birth,rest+f.water,f.side)-.041+speed*age-4.905f*age*age+size*v.n.y*(1.f+.18*abs(speed-9.81f*age));
+ }
  live[k]=v;
 }
 // World-space plumes. Bound each march to its hot vent, then integrate
@@ -79,7 +106,7 @@ constant float4 vents[]={
  float4(-6.44,0,-1.71,2.48),float4(4.56,0,-5.4,2.31),float4(7.81,0,-1.21,1.83),
  float4(-9.75,0,-6.21,3.13),float4(1.6,0,-10.4,2.68),float4(-5.84,0,-9.47,2.72)
 };
-float3 flame(ray line,float dist,float t,float jitter){
+__attribute__((noinline)) float3 flame(ray line,float dist,float t,float jitter){
  float3 rgb=0;
  for(int i=0;i<9;i++){
    float4 vent=vents[i];
@@ -125,7 +152,7 @@ float3 flame(ray line,float dist,float t,float jitter){
  return rgb;
 }
 
-float3 sky(float3 d,bool primary,float t){
+__attribute__((noinline)) float3 sky(float3 d,bool primary,float t){
  float y=max(.0f,d.y),r=length(d-sun);
  float band=exp(-7*y);
  float3 c=mix(float3(.032,.018,.052),float3(.96,.137,.036),band);
@@ -155,7 +182,7 @@ float3 sky(float3 d,bool primary,float t){
 }
 // World-space spillway. The channel is cut into the basalt surface itself.
 // Flow phase increases down the bank, with a dark skin along the edges.
-float3 cascade(float3 p,float a,float d,float h,float clock){
+__attribute__((noinline)) float3 cascade(float3 p,float a,float d,float h,float clock){
  float2 axis=float2(sin(a),cos(a));
  float z=dot(p.xz,axis)-d;
  float x=dot(p.xz,float2(axis.y,-axis.x));
@@ -174,11 +201,14 @@ float3 cascade(float3 p,float a,float d,float h,float clock){
  float streak=pow(abs(sin(bank*8.f+.51*sin(pulse))),4.f);
  float crust=smoothstep(.27,.68,veil+.125*sin(pulse+2.3f*veil+4.f*bank));
  float core=skin*(.21+.95*hot)*(.98-.84*streak)*(.17+1.21f*crust);
+ // Coherent ribbons of cooling skin carried down the channel.
+ float threadHeat=fb(float3(bank*23.f+.87*veil,1.57f*sin(.83*v-clock*6.f),cos(.83*v-clock*6.f)+v*.42),3);
+ core*=.49+.82*smoothstep(.23,.67,threadHeat+.14*veil);
  return lip*(float3(4.1f,.64,.042)*core+float3(1.02f,.056,.007)*exp(-3.65f*split)*(.29+veil)+float3(.56,.36,.072)*core*core);
 }
 // Radiating melt channels follow sloping stone. Select the summit in this
 // sector, then branch the flow down either side of the same ridge.
-float3 mountainFire(float3 p,float clock){
+__attribute__((noinline)) float3 mountainFire(float3 p,float clock){
  float3 peak=p.x<0.f?(p.z< -63.f?float3(-15.21f,20.13f,-86.95f):p.z<0.f?float3(-78.88f,27.87f,-41.22f):
    p.z<43.f?float3(-87.60f,20.55f,16.79f):float3(-57.08f,26.18f,69.44f)):
    (p.z< -61.f?float3(44.38f,26.34f,-77.14f):p.z<0.f?float3(81.26f,18.50f,-39.76f):
@@ -209,7 +239,7 @@ float3 mountainFire(float3 p,float clock){
  float rim=exp(-3.24f*seam-.06*drop)*(.22+.82*crust);
  return heat*(float3(3.6f,.67,.079)*mouth+float3(2.83f,.394,.041)*core*flow+float3(.31,.026,.004)*rim);
 }
-float4 valley(float3 p,float depth,float clock){
+__attribute__((noinline)) float4 valley(float3 p,float depth,float clock){
  // Attenuate distant ridges with the same ochre skylight. Keep
  // the red steam concentrated at the water's edge.
  float haze=smoothstep(23.f,126.f,depth);
@@ -223,7 +253,7 @@ float4 valley(float3 p,float depth,float clock){
 }
 // One thermal field on both sides of the contact. Its coordinates remain
 // fixed to the basin while wave height and entrained clinker change.
-float4 outflow(float3 p,float clock){
+__attribute__((noinline)) float4 outflow(float3 p,float clock){
  float a=p.x< -14.f?-2.154f:p.z>0.f?-.36:1.76f;
  float2 dir=float2(sin(a),cos(a));
  float d=a< -1.f?29.f:a<0.f?32.f:30.f;
@@ -236,16 +266,17 @@ float4 outflow(float3 p,float clock){
  float grain=fb(p*6.2f+.43*sin(clock*7.f+5.f*dist),4);
  float r=length(float2(x*1.25f,z*.72))+.24*(eddy-.49);
  float wake=.5+.5*sin(15.f*r-clock*21.f+grain*7.f+eddy*5.f);
- float pulse=.21+.68*eddy+.37*grain+.16*wake;
- float crust=smoothstep(.37,.81,eddy+.25*grain-.16*wake);
- float light=clamp((1.25f-.28*r)*pulse-.39*crust,.03,1.18f);
- float foam=smoothstep(.54,.9,grain+.12*eddy)*(.21+.79*wake);
- float fade=1.f-smoothstep(1.02f,2.61f,r+.39*(grain-.4));
- float3 color=float3(4.9f,.94,.09)*light*light+float3(.97,.064,.004)*light+float3(1.46f,.61,.13)*foam;
+ float salt=fb(p*14.8f+.47*sin(clock*7.f+dist*5.f),3);
+ float pulse=.16+.64*eddy+.32*grain+.17*wake;
+ float crust=smoothstep(.36,.79,eddy+.29*grain-.16*wake+.27*(salt-.4));
+ float light=clamp((1.24f-.28*r)*pulse-.49*crust+.29*(salt-.42),.03,1.18f);
+ float foam=smoothstep(.56,.9,grain+.17*salt)*(.21+.79*wake);
+ float fade=1.f-smoothstep(.91,2.77f,r+.54*(grain-.4));
+ float3 color=float3(4.4f,.82,.095)*light*light+float3(.93,.064,.004)*light+float3(1.46f,.61,.13)*foam;
  return float4(color,fade);
 }
 struct Material{float3 albedo,emission;float rough,metal;};
-Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,float viewDist){
+__attribute__((noinline)) Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,float viewDist){
  float a=fb(p*3.1,4),b=noise(p*51),f=noise(p*163);
  float3 grain=float3(b,noise(p*51+31),noise(p*51+6))-.5;
  float3 pores=float3(f,noise(p*163+8),noise(p*163+21))-.5;
@@ -419,7 +450,7 @@ float chasing(float2 p){
  float d=min(min(abs(r-1.518),abs(r-1.409)),min(fine,dots*.69));
  return min(d,min(line,inner));
 }
-void engraving(float3 p,float3 v,float clock,float dist,thread float3& n,thread Material& m){
+__attribute__((noinline)) void engraving(float3 p,float3 v,float clock,float dist,thread float3& n,thread Material& m){
  float2 loc=turn(float2(p.y-1.876,p.z),.304);
  if(loc.y> -1.49)return;
  float2 uv=float2(p.x,(loc.x-1.06)*.95);
@@ -447,7 +478,7 @@ void engraving(float3 p,float3 v,float clock,float dist,thread float3& n,thread 
 }
 // Two elongated light reflections. The polished dome sees the same
 // sky sources as the adjacent gold. No synthetic stripe on the horizon.
-float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock,float3 eyePos){
+__attribute__((noinline)) float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock,float3 eyePos){
  float3 r=reflect(-v,n);
  // A narrow warm reflection sweeps from the crown to the tears
  // as the camera crosses the front arc. Reverse travel reverses it.
@@ -526,7 +557,7 @@ float surfaceY(float2 p,float phase,device const Vertex* sea,uint side) {
 }
 // Replay the past 3.6 seconds at the material point. This is a deterministic
 // wetting history even when seeking, wrapping the loop or changing cameras.
-float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material& mat,
+__attribute__((noinline)) float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material& mat,
                  float phase,device const Vertex* sea,uint side,bool rock,thread float& wet) {
  float gap=p.y-surfaceY(p.xz,phase,sea,side);
  float tide=-gap,stain=-gap;
@@ -554,39 +585,73 @@ float3 waterline(float3 uv,float3 p,float3 geom,thread float3& n,thread Material
  float3 smoothN=normalize(mix(n,geom,.76*wet)+up*(.29*lip+.249*ridge+.113*run));
  n=smoothN;
  mat.albedo*=1-.49*soaked-.22*wet;
- mat.rough=mix(mat.rough,.176+.074*fine,wet);
+ mat.rough=mix(mat.rough,(rock?.399:.176)+.074*fine,wet);
  return (rock?.29:1.)*float3(1.67,.347,.05)*(lip*(.14+.27*streak)+ridge*(.009+.028*fine))+float3(.32,.067,.019)*run;
 }
 
 
-// Vesicles, thin cooling seams and weathered ridges become visible only at
-// close range. Work in metres, then fade subpixel terms into roughness.
-float reliefStone(float3 p){
- float3 q=p*float3(2.24,3.13,2.86);
- float ash=fb(q*3.42,4);
- float fissure=edge(q+float3(.9,.61,.23)*ash);
- float veins=exp(-23.*fissure)*smoothstep(.31,.64,ash);
- float flake=abs(noise(q*8.3)-.51);
- float pit=smoothstep(.69,.9,noise(q*16.5));
- return .51*ash+.26*flake-.29*veins-.17*pit+.105*noise(q*31.4);
+// The same object-space relief drives the slope, colour and roughness.
+// Long cooling joints cross inclined broken sheets. The centimetre-scale
+// pores fade before they can alias. The liquid itself carries no rock grain.
+__attribute__((noinline)) float reliefStone(float3 p,float micro){
+ float warp=fb(p*2.71f,4)+.34*noise(p*12.7f)-.63;
+ float3 q=p*float3(2.16f,.84,2.61f)+warp*float3(.68,.51,.58);
+ float joint=abs(noise(q)-.51);
+ float along=p.y+.23*p.x+.14*p.z+.091*warp;
+ float bed=abs(noise(float3(q.x*.76,along*6.2f,q.z*.84))-.48);
+ float block=smoothstep(.015,.11,joint)*(.39+.55*smoothstep(.016,.12,bed));
+ float fissure=edge(q*1.15f+warp*.43);
+ float split=exp(-19.f*fissure)*smoothstep(.28,.63,noise(p*5.9f));
+ float flakes=fb(p*float3(9.6f,14.3f,9.7f)+warp*1.38f,3);
+ float poreBand=smoothstep(.36,.68,noise(q*2.91f+flakes*.51));
+ float pits=poreBand*smoothstep(.55,.86,noise(p*54.2f+flakes*1.43f));
+ float crumbs=noise(p*57.5f);
+ return .26*block-.19*split+.63*flakes+micro*(.12*crumbs-.16*pits);
 }
-void detailStone(float3 p,float distanceToEye,thread float3& n,thread Material& m){
- float amount=1.-smoothstep(5.,10.,distanceToEye);
- amount*=1.-smoothstep(.045,.43,m.emission.r);
+__attribute__((noinline)) void detailStone(float3 p,float distanceToEye,float3 view,float clock,thread float3& n,thread Material& m){
+ float rock=1.f-smoothstep(.11,.61,m.emission.r);
+ float amount=rock*(1.f-smoothstep(10.f,25.f,distanceToEye));
  if(amount<.001)return;
- float3 tangent=normalize(cross(n,abs(n.y)>.94?float3(1.,0.,0.):float3(0.,1.,0.)));
+ float3 tangent=normalize(cross(n,abs(n.y)>.94?float3(1.f,0.f,0.f):float3(0.f,1.f,0.f)));
  float3 across=cross(n,tangent);
- float width=.0032+.00055*distanceToEye;
+ float width=.0026+.00084*distanceToEye;
+ float micro=1.f-smoothstep(6.f,14.f,distanceToEye);
  float3 du=tangent*width,dv=across*width;
- float h=reliefStone(p);
- float3 gradient=tangent*(reliefStone(p+du)-reliefStone(p-du))
-              +across*(reliefStone(p+dv)-reliefStone(p-dv));
- n=normalize(n-amount*gradient*.012/width);
- float cavities=1.-smoothstep(.11,.34,h);
- float grain=noise(p*114.);
- m.rough=mix(m.rough,clamp(.61+.24*cavities+.17*grain,.3f,.96f),amount);
- m.albedo*=mix(1.,(.37+1.18*smoothstep(.11,.51,h))*(.54+.73*grain),amount);
- m.emission*=1.-.64*amount*cavities;
+ float h=reliefStone(p,micro);
+ float3 grad=tangent*(reliefStone(p+du,micro)-reliefStone(p-du,micro))
+          +across*(reliefStone(p+dv,micro)-reliefStone(p-dv,micro));
+ float3 carved=normalize(n-grad*(.0125/width));
+ n=normalize(mix(n,carved,amount));
+ float cavities=1.f-smoothstep(.21,.56,h);
+ float crest=smoothstep(.39,.72,h);
+ float soot=fb(p*24.12f,3);
+ float glass=crest*smoothstep(.23,.78,soot);
+ m.rough=mix(m.rough,.52+.28*cavities+.14*soot-.15*glass,amount);
+ m.albedo*=mix(1.f,(.52+1.51f*crest)*(.54+1.08f*soot),amount);
+ m.emission*=1.f-.65*amount*cavities;
+
+ // A broad vertical light follows the actual spillway. It warms facets
+ // facing the falling sheet, while fractured pockets stay dark.
+ float a=p.x< -14.f?-2.154f:p.z>0.f?-.36:1.76f;
+ float d=a< -1.f?29.f:a<0.f?32.f:30.f;
+ float2 delta=(d-3.94f)*float2(sin(a),cos(a))-p.xz;
+ float dist2=dot(delta,delta);
+ float fall=1.f/(1.f+.73*dist2);
+ float3 l=normalize(float3(delta.x,.37-p.y*.31,delta.y));
+ float3 halfway=normalize(view+l);
+ float spec=pow(clamp(dot(n,halfway),0.f,1.f),14.f+16.f*glass);
+ float light=.93+.08*sin(clock*13.f+p.y*3.f)+.048*sin(clock*7.f-p.y*6.f);
+ float facing=max(0.f,dot(n,l));
+ float glow=light*(.05+.95*facing)*(.11+.46*crest+.73*spec)*(1.f-.81*cavities);
+ m.emission+=amount*float3(.49,.088,.014)*glow*fall;
+}
+ // A broken hot rim rides the crest. Darker scales of cooling crust
+ // come apart where fast-moving ripples climb the bank.
+__attribute__((noinline)) float3 runupLight(float3 p,float liftAbove,float clock){
+ float ripple=fb(p*float3(11.3f,6.4f,11.3f)+.4*sin(9.f*clock+p.y*6.f),3);
+ float surgeHeat=smoothstep(.002,.17,liftAbove);
+ float flecks=smoothstep(.36,.72,ripple+.08*sin(clock*16.f+p.y*11.f));
+ return float3(1.97f,.286,.033)*surgeHeat*(.039+.88*flecks)+float3(1.15f,.29,.03)*flecks*flecks*surgeHeat;
 }
 float3 fresnel(float3 f0,float c){return f0+(1-f0)*powr(saturate(1-c),5.f);}
 float smith(float c,float a2){return 2*c/(c+sqrt(a2+(1-a2)*c*c)+.00001);}
@@ -602,6 +667,8 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
      // radiance estimate on the rough crust instead of undersampling caustics.
      int other=int(verts[idx[q.primitive_id*3]].p.w);
      float3 env=other==5?float3(1.16,.145,.027):other==4?float3(4,1,.12):other==1?float3(.38,.211,.097):float3(.048,.027,.028);
+     if(other==8)env=float3(1.33,.21,.025);
+     if(other==9)env=float3(2.18,.39,.05);
      if(other==5){
        float3 origin=r.origin+r.direction*q.distance;
        env*=.6+.85*noise(origin*1.27+sin(clock));
@@ -623,12 +690,20 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    float3 n=normalize((1-st.x-st.y)*a.n.xyz+st.x*b.n.xyz+st.y*c.n.xyz);
    if(dot(n,ng)<0)n=-n;
    int id=int(a.p.w);
+   bool wash=id==8;
+   if(wash)id=5;
+   if(id==9){
+     float crest=max(0.f,p.y-surfaceY(p.xz,clock,sea,side));
+     float temperature=.43+.39*noise(p*6.)+.27*exp(-crest*3.);
+     sum+=through*float3(4.2,.81,.089)*temperature*temperature*(.61+.39*dot(n,V));
+     break;
+   }
    float3 uv=p;
    if(id<5&&a.n.w==0){uv.xz=turn(p.xz,-yaw(clock));uv.y-=lift(clock);}
    float3 smoothNormal=n;
    auto mat=material(id,uv,n,bounce==0,clock,q.distance);
    if(!bounce&&id==2)engraving(uv,V,clock,q.distance,n,mat);
-   if(!bounce&&id==6&&length(p.xz)>19.)detailStone(uv,q.distance,n,mat);
+   if(!bounce&&id==6&&length(p.xz)>19.)detailStone(uv,q.distance,V,clock,n,mat);
    if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat,clock,primary.origin);
    float wet=0;
    if(!bounce&&(id==0||id==2||id==6)&&p.y<.73)
@@ -673,6 +748,12 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
      wet*=1.f-blend;
    }
  }
+   if(wash){
+     float rise=max(0.f,p.y-surfaceY(p.xz,clock,sea,side));
+     float crust=smoothstep(.003,.077,rise);
+     mat.emission=mix(mat.emission,mat.emission*.61+runupLight(p,rise,clock),crust);
+     mat.rough=mix(mat.rough,.39,crust);
+   }
    sum+=through*mat.emission*contactWeight;through*=1-contactWeight;
    if(id==4&&a.n.w>0)mat.emission*=a.n.w;
    if(id==4&&a.n.w==0){
@@ -709,6 +790,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    for(int l=0;l<(bounce?1:2);l++){
      float3 axis=l?normalize(float3(-.76,.94,.78)):normalize(sun);
      float3 power=l?float3(2.56,2.18,2.18):float3(7.42,2.46,.638);
+     if(id==6&&l==1)power*=mix(float3(1),float3(.52,.21,.079),wet*smoothstep(17.f,24.f,length(p.xz)));
      float3 L=frame(axis,polar(rnd(rng)*2*PI,1-rnd(rng)*(l?.091:.00053)));
      // Integrate the finite softbox lobe analytically on polished
      // stones. An individual random key sample would produce fireflies.

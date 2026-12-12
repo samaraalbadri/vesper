@@ -47,6 +47,21 @@ function check(live){
  }
  if(clearance<=0)throw Error('Exposed edge at low tide')
  console.log({rocks:rocks.length,clearance,innerRadius})
+ // Both sides of the moving wash must end below the local tide.
+ const sheets=scene.children.filter(o=>o.name==='Wave run-up')
+ const spray=scene.children.filter(o=>o.name==='Spatter')
+ if(!sheets.length||!spray.length)throw Error('Missing bank interaction')
+ let depth=Infinity
+ for(const sheet of sheets){
+   const g=sheet.geometry,p=g.attributes.position,stride=g.index.getX(2)
+   for(let i=0;i<stride;i++)depth=min(depth,-p.getY(i),-p.getY(p.count-stride+i))
+ }
+ // Bound the top of the fastest drop at the repeat point, even with
+ // the launch at maximum swell and landing at the deepest trough.
+ const age=16/14,speed=2.79*(.51+.69*1.48)
+ const endHeight=-trough-.041+speed*age-4.905*age*age+.012*(1+.18*9.81*age)
+ if(!(depth>.06&&endHeight<trough))throw Error('Exposed splash edge or spray reset')
+ console.log({sheets:sheets.length,droplets:spray.length,depth,endHeight})
  // Track three adjacent longitudinal edges on each flared spillway.
  // Interpolate the crossing with the animated tide and verify it stays
  // inside the common pool field, including the orbit wrap.

@@ -62,8 +62,8 @@ export function sculpt(preview=false){
  const simplex=new SimplexNoise({random}), noise=(x,y,z)=>simplex.noise3d(x,y,z)
  const scene=new T.Scene(),head=new T.Group();head.rotation.x=-.304;head.position.y=1.876;scene.add(head)
  let parent=head
- const mats=[0x51434b,0xd29046,0x221b26,0x520e08,0xffac4c,0x261823,0x1f1722,0x842113].map((color,i)=>{
-   const m=new T.MeshStandardMaterial({color,roughness:[.53,.32,.39,.22,.3,.37,.75,.32][i],metalness:i===1?1:0,side:T.DoubleSide})
+ const mats=[0x51434b,0xd29046,0x221b26,0x520e08,0xffac4c,0x261823,0x1f1722,0x842113,0x9c4218,0xe8842f].map((color,i)=>{
+   const m=new T.MeshStandardMaterial({color,roughness:[.53,.32,.39,.22,.3,.37,.75,.32,.32,.29][i],metalness:i===1?1:0,side:T.DoubleSide})
    if(i===4)m.emissive.setRGB(6,1.1,.11)
    m.userData.id=i;return m
  })
@@ -354,11 +354,11 @@ export function sculpt(preview=false){
  }
  // A broad angular foot supports a chipped, raked crest. Horizontal
  // sections shrink monotonically at the cap, independent of surface wear.
- function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false){
+ function basalt(a,d,width,depth,h,rake,cap,azimuth,channel=false,bench=false){
    const px=d*sin(a),pz=d*cos(a),angle=a+azimuth
    const sides=5+Math.floor(random()*3),twist=random()*tau
    const rise=h+1.6
-   const count=channel?158:h>4?51:21,levels=channel?143:h>4?44:19
+   const count=channel?158:bench?40:h>4?51:21,levels=channel?143:bench?32:h>4?44:19
    const rock=surface(6,preview?count:Math.ceil(count*1.6),preview?levels:Math.ceil(levels*1.75),(u,t)=>{
      const b=u*tau,dx=sin(b),dz=cos(b)
      const facet=b*sides+twist
@@ -367,16 +367,21 @@ export function sculpt(preview=false){
      const flake=noise(px+dx*6,pz+dz*6,t*5.4)
      const bed=abs(sin(13*t+.37*dx+f*.39+twist))
      const taper=h>3&&!channel?(1-t)*(1+(.49+.57*cos(twist))*t)+.113*step(.25,.61,t)*step(1,.65,t):1-cap*t-(1-cap)*pow(t,channel?21:8)
-     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))
+     const scar=abs(noise(px+dx*4.3,pz+dz*4.3,t*7.4+.34*f))
+     const edge=(1+.174*f+.088*flake-.085*bed+.069*sin(3*b+twist))*(.94+.081*step(.035,.31,scar))
      const fault=h>3&&!channel?.114*step(.77,.71,t)*step(.49,.54,t)+.089*step(.31,.28,t):0
-     const scale=polygon*(taper+fault)*edge*step(0,.063,t)
+     // Worn shoreline blocks widen under the water. Ease the final
+     // rings across the cap to avoid a flat, jutting shelf at low tide.
+     const level=bench?1-sq(1-t):t
+     const worn=(.76+.24*polygon)*(1+.067*f+.029*flake-.034*bed+.035*sin(3*b+twist)-.031*scar)
+     const scale=bench?worn*sqrt(max(0,1-pow(level,3.2)))*step(0,.2,t):polygon*(taper+fault)*edge*step(0,.063,t)
      const notch=channel?.17*bell(dx*4)*step(.21,.9,-dz):0
      // Preserve ordered sections across the molten apron, including
      // its steep sides. This prevents a narrow fold at the bank.
      const flowFace=channel?step(.34,.87,-dz):0
      const x=width*dx*(scale*(1-flowFace)+taper*step(0,.063,t)*flowFace)
      let z=depth*dz*scale*(1-notch)
-     const y=rise*t-1.6
+     const y=rise*level-1.6
      if(channel&&dz<0){
        // Extrude a rounded, flaring tongue from the same cliff grid.
        // It rolls out into the lake below the lowest trough.
@@ -385,11 +390,18 @@ export function sculpt(preview=false){
        const sheet=bell(off/(.52+.82*apron))*step(0,.65,-dz)*step(0,.09,t)*step(1,.92,t)
        const flow=-3.21-.14*sin(2*y+a)-1.74*apron-.074*flake
        z=z*(1-flowFace)+flowFace*depth*dz*taper*(.795+.039*flake)*step(0,.063,t)
+       // Broken cooling ledges are real relief. The molten channel
+       // rounds them away progressively towards the middle of the sheet.
+       const fissure=abs(noise(px+1.86*x,y*.59,pz))
+       const terrace=abs(noise(x*.83,y*2.21+.28*x,pz))
+       const chips=noise(x*3.59,y*4.12,px)
+       const strata=.11*step(.05,.24,fissure)+.062*step(.025,.31,terrace)+.032*chips
+       z-=strata*flowFace*(1-sheet)*step(0,.11,t)*step(1,.86,t)
        z+=min(0,flow-z)*sheet
      }
      const ax=x+rake*y
      // A shear across the complete block preserves horizontal section order.
-     const ledge=channel?0:(.14+.16*sin(twist))*ax+.17*z
+     const ledge=channel?0:(bench?.32:1)*((.14+.16*sin(twist))*ax+.17*z)
      return V(px+ax*cos(angle)+z*sin(angle),y+ledge,pz-ax*sin(angle)+z*cos(angle))
    })
    rock.name=channel?'Spillway':'Basalt'
@@ -425,7 +437,7 @@ export function sculpt(preview=false){
    for(let k=0;k<23;k++){
      const dir=k%2?1:-1
      const x=2.75+random()*5.8
-     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21)
+     basalt(a+dir*x/d,d-3.25-random()*1.4,.54+random()*1.38,1.24+random(),.16+random()**2*(x*.35),.16*dir,.2,.21,false,true)
    }
  }
  seed=landscapeSeed
@@ -436,6 +448,69 @@ export function sculpt(preview=false){
    const y=.071*noise(x*.397,z*.48,0)+.023*noise(x*1.04,z*1.41,6)+.02*noise(x*2,z*3.4,51)+.013*noise(x*6,z*8,2)+.011*noise(x*13,z*12,3)
    return V(x,y,z)
  },false)
+ // Trace the waterline of each rock near a fall. Extend a low, irregular
+ // sheet through the bank and taper it below the moving lake. No decals.
+ const shoreSeed=seed
+ const mouths=[[-2.154,29],[-.36,32],[1.76,30]]
+ for(const rock of scene.children.slice(1)){
+   if(!['Basalt','Spillway'].includes(rock.name))continue
+   const g=rock.geometry,P=g.attributes.position,count=g.index.getX(2)
+   const cx=P.getX(0),cz=P.getZ(0)
+   const distance=(x,z)=>min(...mouths.map(([a,d])=>Math.hypot(x-(d-4.13)*sin(a),z-(d-4.13)*cos(a))))
+   if(distance(cx,cz)>8.4)continue
+   const rim=[]
+   for(let i=0;i<count;i++){
+     let hi=i+count
+     while(hi<P.count&&P.getY(hi)<0)hi+=count
+     if(hi>=P.count)break
+     const lo=hi-count,t=-P.getY(lo)/(P.getY(hi)-P.getY(lo))
+     rim.push(V().fromBufferAttribute(P,lo).lerp(V().fromBufferAttribute(P,hi),t))
+   }
+   if(rim.length!==count||rim.every(p=>distance(p.x,p.z)>4.8))continue
+   function edge(u){
+     const n=u*count,i=Math.floor(n)%count
+     const p=rim[i].clone().lerp(rim[(i+1)%count],n-Math.floor(n))
+     const out=V(p.x-cx,0,p.z-cz).normalize()
+     const r=distance(p.x,p.z)
+     const weight=step(.18,1.15,r)*step(5.1,3.7,r)
+     return {p,out,weight}
+   }
+   const samples=min(count,rock.name==='Spillway'?120:26)
+   // Subdivide in proportion to shoreline length. Large blocks need
+   // extra spans to keep the crest round when viewed from water level.
+   const perimeter=rim.reduce((s,p,i)=>s+p.distanceTo(rim[(i+1)%count]),0)
+   const spans=Math.ceil(perimeter/(preview?.059:.039))
+   const lip=surface(8,spans,preview?13:18,(u,v)=>{
+     const {p,out,weight}=edge(u)
+     const width=.92+.24*noise(p.x*2.1,.33,p.z*2.1)
+     const lobes=step(-.51,.57,noise(p.x*1.52,8,p.z*1.52))
+     const height=(.057+.153*lobes+.036*noise(p.x*4.1,2,p.z*4.1))
+     p.addScaledVector(out,(v-.3)*width)
+     p.y=weight*height*bell((v-.31)/.31)-.032-.044*step(.68,1,v)-.26*step(.23,0,v)
+     return p
+   })
+   lip.name='Wave run-up'
+   // Short fans of molten droplets depart along the local outward
+   // direction. Quantized centers keep every vertex of a drop in phase.
+   for(let i=0;i<samples;i++){
+     const {p,out,weight}=edge((i+random())/samples)
+     if(weight<.42||random()>.69)continue
+     const heading=Math.atan2(out.x,out.z)
+     const birth=random()
+     const groupSize=3+Math.floor(4*random())
+     for(let j=0;j<groupSize;j++){
+       const center=p.clone().addScaledVector(out,.068+.087*random())
+       center.x+=(random()-.5)*.12
+       center.z+=(random()-.5)*.12
+       // Integer encodes heading, fraction encodes launch time.
+       center.y=Math.round((heading+PI+(random()-.5)*1.15)*16)+(birth+.11*random())%1
+       center.multiplyScalar(4096).round().multiplyScalar(1/4096)
+       const drop=add(new T.SphereGeometry(.01,preview?7:10,preview?5:7),9,center)
+       drop.name='Spatter'
+     }
+   }
+ }
+ seed=shoreSeed
  // Patches of wrinkled cooling slag and suspended incandescent grit.
  for(let i=0;i<190;i++){
    const x=random()*31-15,z=random()*25-14
@@ -652,6 +727,11 @@ vec3 wave(vec2 p,float t){
  vec2 slope=g.x*vec2(1.83,1.29)+g.y*vec2(-2.9,2.13)+g.z*6.45*p/max(.01f,r)+g.w*vec2(3.1,8.2);
  return vec3(dot(amp,sin(a)),slope);
 }
+float surge(vec2 center,float t){
+ float swell=sin(dot(center,vec2(1.8,2.3))-7.*t)+.68*sin(dot(center,vec2(-3.8,2.1))-10.*t);
+ float beat=.5+.5*sin(dot(center,vec2(3.11,-1.48))-13.*t+.47*swell);
+ return .28+.83*smoothstep(-.14,1.63,swell)+.37*beat*beat;
+}
 `
 const procedural = `float sq(float x){return x*x;}
 uint hash(uint n){n ^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;return n^(n>>16);}
@@ -758,6 +838,24 @@ vec3 sky(vec3 d,bool primary,float t){
 }
 `
 const vertexShader = `${movement}
+// Invert the radial stretching of the procedural grid, then interpolate
+// the three vertices of the same triangle drawn in the water pass.
+uniform sampler2D tide;
+uniform float side;
+float surfaceY(vec2 p,float phase){
+ vec2 u=sign(p)*min(abs(p)/11.,pow(abs(p)/103.,vec2(1./9.)));
+ for(int j=0;j<6;j++){
+   vec2 u8=u*u;u8*=u8;u8*=u8;
+   u-=(11.*u+103.*u*u8-p)/(11.+927.*u8);
+ }
+ ivec2 i=ivec2(clamp(floor((.5+.5*u)*(side-1.)),vec2(0.),vec2(side-2.)));
+ vec3 a=texelFetch(tide,i,0).xyz;
+ vec3 b=texelFetch(tide,i+ivec2(1,0),0).xyz;
+ vec3 c=texelFetch(tide,i+ivec2(0,1),0).xyz;
+ vec2 f=clamp((p-a.xz)/vec2(b.x-a.x,c.z-a.z),0.,1.);
+ if(f.x+f.y>1.){a=texelFetch(tide,i+ivec2(1,1),0).xyz;f=1.-f.yx;}
+ return (1.-f.x-f.y)*(a.y+wave(a.xz,phase).x)+f.x*(b.y+wave(b.xz,phase).x)+f.y*(c.y+wave(c.xz,phase).x);
+}
 attribute float kind, ember;
 varying vec3 world, rest, surfaceNormal;
 varying float id, alive;
@@ -778,6 +876,27 @@ void main(){
    vec3 w=wave(p.xz,phase);
    p.y+=w.x;
    n=normalize(n+vec3(-w.y,0.,-w.z)*sign(n.y));
+ }
+ if(kind==8.){
+   float energy=surge(p.xz,phase);
+   float local=p.y;
+   p.y=surfaceY(p.xz,phase)+min(local,0.)+max(local,0.)*energy;
+ }else if(kind==9.){
+   vec3 center=p-.01*n;
+   float packedHeight=floor(center.y*4096.+.5)/4096.;
+   float seed=fract(packedHeight);
+   float heading=floor(packedHeight)/16.-PI;
+   vec2 base=floor(center.xz*4096.+.5)/4096.;
+   float period=14.;
+   float u=fract(phase*period/(2.*PI)+seed);
+   float birth=phase-u*2.*PI/period;
+   float force=surge(base,birth);
+   float speed=(2.05+.74*sin(seed*714.))*(.51+.69*force);
+   float age=u*16./period;
+   float size=.003+.009*fract(seed*71.);
+   vec2 slide=vec2(sin(heading),cos(heading))*age*(.56+.87*fract(seed*13.));
+   p.xz=base+slide+n.xz*size;
+   p.y=surfaceY(base,birth)-.041+speed*age-4.905*age*age+size*n.y*(1.+.18*abs(speed-9.81*age));
  }
  world=p;surfaceNormal=n;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -824,6 +943,9 @@ vec3 cascade(vec3 p,float a,float d,float h,float clock){
  float streak=pow(abs(sin(bank*8.+.51*sin(pulse))),4.);
  float crust=smoothstep(.27,.68,veil+.125*sin(pulse+2.3*veil+4.*bank));
  float core=skin*(.21+.95*hot)*(.98-.84*streak)*(.17+1.21*crust);
+ // Coherent ribbons of cooling skin carried down the channel.
+ float threadHeat=fb(vec3(bank*23.+.87*veil,1.57*sin(.83*v-clock*6.),cos(.83*v-clock*6.)+v*.42),3);
+ core*=.49+.82*smoothstep(.23,.67,threadHeat+.14*veil);
  return lip*(vec3(4.1,.64,.042)*core+vec3(1.02,.056,.007)*exp(-3.65*split)*(.29+veil)+vec3(.56,.36,.072)*core*core);
 }
 // Radiating melt channels follow sloping stone. Select the summit in this
@@ -886,12 +1008,13 @@ vec4 outflow(vec3 p,float clock){
  float grain=fb(p*6.2+.43*sin(clock*7.+5.*dist),4);
  float r=length(vec2(x*1.25,z*.72))+.24*(eddy-.49);
  float wake=.5+.5*sin(15.*r-clock*21.+grain*7.+eddy*5.);
- float pulse=.21+.68*eddy+.37*grain+.16*wake;
- float crust=smoothstep(.37,.81,eddy+.25*grain-.16*wake);
- float light=clamp((1.25-.28*r)*pulse-.39*crust,.03,1.18);
- float foam=smoothstep(.54,.9,grain+.12*eddy)*(.21+.79*wake);
- float fade=1.-smoothstep(1.02,2.61,r+.39*(grain-.4));
- vec3 color=vec3(4.9,.94,.09)*light*light+vec3(.97,.064,.004)*light+vec3(1.46,.61,.13)*foam;
+ float salt=fb(p*14.8+.47*sin(clock*7.+dist*5.),3);
+ float pulse=.16+.64*eddy+.32*grain+.17*wake;
+ float crust=smoothstep(.36,.79,eddy+.29*grain-.16*wake+.27*(salt-.4));
+ float light=clamp((1.24-.28*r)*pulse-.49*crust+.29*(salt-.42),.03,1.18);
+ float foam=smoothstep(.56,.9,grain+.17*salt)*(.21+.79*wake);
+ float fade=1.-smoothstep(.91,2.77,r+.54*(grain-.4));
+ vec3 color=vec3(4.4,.82,.095)*light*light+vec3(.93,.064,.004)*light+vec3(1.46,.61,.13)*foam;
  return vec4(color,fade);
 }
 struct Material{vec3 albedo,emission;float rough,metal;};
@@ -1199,38 +1322,73 @@ vec3 waterline(vec3 uv,vec3 p,vec3 geom,inout vec3 n,inout Material mat,
  vec3 smoothN=normalize(mix(n,geom,.76*wet)+up*(.29*lip+.249*ridge+.113*run));
  n=smoothN;
  mat.albedo*=1.-.49*soaked-.22*wet;
- mat.rough=mix(mat.rough,.176+.074*fine,wet);
+ mat.rough=mix(mat.rough,(rock?.399:.176)+.074*fine,wet);
  return (rock?.29:1.)*vec3(1.67,.347,.05)*(lip*(.14+.27*streak)+ridge*(.009+.028*fine))+vec3(.32,.067,.019)*run;
 }
 
-// Vesicles, thin cooling seams and weathered ridges become visible only at
-// close range. Work in metres, then fade subpixel terms into roughness.
-float reliefStone(vec3 p){
- vec3 q=p*vec3(2.24,3.13,2.86);
- float ash=fb(q*3.42,4);
- float fissure=edge(q+vec3(.9,.61,.23)*ash);
- float veins=exp(-23.*fissure)*smoothstep(.31,.64,ash);
- float flake=abs(noise(q*8.3)-.51);
- float pit=smoothstep(.69,.9,noise(q*16.5));
- return .51*ash+.26*flake-.29*veins-.17*pit+.105*noise(q*31.4);
+// The same object-space relief drives the slope, colour and roughness.
+// Long cooling joints cross inclined broken sheets. The centimetre-scale
+// pores fade before they can alias. The liquid itself carries no rock grain.
+float reliefStone(vec3 p,float micro){
+ float warp=fb(p*2.71,4)+.34*noise(p*12.7)-.63;
+ vec3 q=p*vec3(2.16,.84,2.61)+warp*vec3(.68,.51,.58);
+ float joint=abs(noise(q)-.51);
+ float along=p.y+.23*p.x+.14*p.z+.091*warp;
+ float bed=abs(noise(vec3(q.x*.76,along*6.2,q.z*.84))-.48);
+ float block=smoothstep(.015,.11,joint)*(.39+.55*smoothstep(.016,.12,bed));
+ float fissure=edge(q*1.15+warp*.43);
+ float split=exp(-19.*fissure)*smoothstep(.28,.63,noise(p*5.9));
+ float flakes=fb(p*vec3(9.6,14.3,9.7)+warp*1.38,3);
+ float poreBand=smoothstep(.36,.68,noise(q*2.91+flakes*.51));
+ float pits=poreBand*smoothstep(.55,.86,noise(p*54.2+flakes*1.43));
+ float crumbs=noise(p*57.5);
+ return .26*block-.19*split+.63*flakes+micro*(.12*crumbs-.16*pits);
 }
-void detailStone(vec3 p,float distanceToEye,inout vec3 n,inout Material m){
- float amount=1.-smoothstep(5.,10.,distanceToEye);
- amount*=1.-smoothstep(.045,.43,m.emission.r);
+void detailStone(vec3 p,float distanceToEye,vec3 view,float clock,inout vec3 n,inout Material m){
+ float rock=1.-smoothstep(.11,.61,m.emission.r);
+ float amount=rock*(1.-smoothstep(10.,25.,distanceToEye));
  if(amount<.001)return;
  vec3 tangent=normalize(cross(n,abs(n.y)>.94?vec3(1.,0.,0.):vec3(0.,1.,0.)));
  vec3 across=cross(n,tangent);
- float width=.0032+.00055*distanceToEye;
+ float width=.0026+.00084*distanceToEye;
+ float micro=1.-smoothstep(6.,14.,distanceToEye);
  vec3 du=tangent*width,dv=across*width;
- float h=reliefStone(p);
- vec3 gradient=tangent*(reliefStone(p+du)-reliefStone(p-du))
-              +across*(reliefStone(p+dv)-reliefStone(p-dv));
- n=normalize(n-amount*gradient*.012/width);
- float cavities=1.-smoothstep(.11,.34,h);
- float grain=noise(p*114.);
- m.rough=mix(m.rough,clamp(.61+.24*cavities+.17*grain,.3,.96),amount);
- m.albedo*=mix(1.,(.37+1.18*smoothstep(.11,.51,h))*(.54+.73*grain),amount);
- m.emission*=1.-.64*amount*cavities;
+ float h=reliefStone(p,micro);
+ vec3 grad=tangent*(reliefStone(p+du,micro)-reliefStone(p-du,micro))
+          +across*(reliefStone(p+dv,micro)-reliefStone(p-dv,micro));
+ vec3 carved=normalize(n-grad*(.0125/width));
+ n=normalize(mix(n,carved,amount));
+ float cavities=1.-smoothstep(.21,.56,h);
+ float crest=smoothstep(.39,.72,h);
+ float soot=fb(p*24.12,3);
+ float glass=crest*smoothstep(.23,.78,soot);
+ m.rough=mix(m.rough,.52+.28*cavities+.14*soot-.15*glass,amount);
+ m.albedo*=mix(1.,(.52+1.51*crest)*(.54+1.08*soot),amount);
+ m.emission*=1.-.65*amount*cavities;
+
+ // A broad vertical light follows the actual spillway. It warms facets
+ // facing the falling sheet, while fractured pockets stay dark.
+ float a=p.x< -14.?-2.154:p.z>0.?-.36:1.76;
+ float d=a< -1.?29.:a<0.?32.:30.;
+ vec2 delta=(d-3.94)*vec2(sin(a),cos(a))-p.xz;
+ float dist2=dot(delta,delta);
+ float fall=1./(1.+.73*dist2);
+ vec3 l=normalize(vec3(delta.x,.37-p.y*.31,delta.y));
+ vec3 halfway=normalize(view+l);
+ float spec=pow(clamp(dot(n,halfway),0.,1.),14.+16.*glass);
+ float light=.93+.08*sin(clock*13.+p.y*3.)+.048*sin(clock*7.-p.y*6.);
+ float facing=max(0.,dot(n,l));
+ float glow=light*(.05+.95*facing)*(.11+.46*crest+.73*spec)*(1.-.81*cavities);
+ m.emission+=amount*vec3(.49,.088,.014)*glow*fall;
+}
+
+ // A broken hot rim rides the crest. Darker scales of cooling crust
+ // come apart where fast-moving ripples climb the bank.
+vec3 runupLight(vec3 p,float liftAbove,float clock){
+ float ripple=fb(p*vec3(11.3,6.4,11.3)+.4*sin(9.*clock+p.y*6.),3);
+ float surgeHeat=smoothstep(.002,.17,liftAbove);
+ float flecks=smoothstep(.36,.72,ripple+.08*sin(clock*16.+p.y*11.));
+ return vec3(1.97,.286,.033)*surgeHeat*(.039+.88*flecks)+vec3(1.15,.29,.03)*flecks*flecks*surgeHeat;
 }
 varying vec3 world, rest, surfaceNormal;
 varying float id, alive;
@@ -1261,11 +1419,22 @@ void main(){
  vec3 geom=normalize(surfaceNormal);
  if(dot(v,geom)<0.)geom=-geom;
  vec3 n=geom;
- Material m=material(k,rest,n,true,phase,length(cameraPosition-world));
+ bool wash=k==8;
+ if(wash)k=5;
+ // At the banks the lake and the climbing sheet share world-space
+ // shading, including the exact point where their triangles cross.
+ vec3 samplePoint=k==5?mix(rest,world,smoothstep(16.,20.,length(world.xz))):rest;
+ Material m=material(k,samplePoint,n,true,phase,length(cameraPosition-world));
+ if(k==9){
+   float crest=max(0.,world.y-surfaceY(world.xz,phase));
+   float temperature=.43+.39*noise(world*6.)+.27*exp(-crest*3.);
+   gl_FragColor=vec4(vec3(4.2,.81,.089)*temperature*temperature*(.61+.39*dot(n,v)),length(cameraPosition-world));
+   return;
+ }
  vec2 capUV=vec2(rest.x,.95*turn(rest.yz,.304).x);
  vec2 dxUV=dFdx(capUV),dyUV=dFdy(capUV);
  if(k==2)engraving(rest,v,phase,length(cameraPosition-world),dxUV,dyUV,n,m);
- if(k==6&&length(world.xz)>19.)detailStone(rest,length(cameraPosition-world),n,m);
+ if(k==6&&length(world.xz)>19.)detailStone(rest,length(cameraPosition-world),v,phase,n,m);
  if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m,phase,cameraPosition);
  float wet=0.;
  if((k==0||k==2||k==6) && world.y<.74)
@@ -1308,6 +1477,12 @@ void main(){
      wet*=1.-blend;
    }
  }
+ if(wash){
+   float rise=max(0.,world.y-surfaceY(world.xz,phase));
+   float crust=smoothstep(.003,.077,rise);
+   m.emission=mix(m.emission,m.emission*.61+runupLight(world,rise,phase),crust);
+   m.rough=mix(m.rough,.39,crust);
+ }
  float nv=clamp(dot(n,v),0.,1.);
  vec3 kd=m.albedo*(1.-m.metal);
  vec3 f0=k==3?vec3(.076):mix(vec3(.044+.06*wet),m.albedo,m.metal);
@@ -1348,8 +1523,15 @@ void main(){
  float refl=pow(1.-nv,5.);
  vec3 c=m.emission+kd*ambient+bounce*mix(f0,vec3(1.),refl)*(.96-.31*m.rough);
  vec3 keyLight=normalize(vec3(-.76,.94,.78));
+ if(k==5||k==6){
+   float bank=smoothstep(17.,24.,length(world.xz));
+   ks*=1.-bank*(k==5?.86:.42*wet);
+   ss*=1.-bank*(k==5?.85:.51*wet);
+ }
  float a=m.rough*m.rough;
- c+=ks*ggx(n,v,keyLight,vec3(2.56,2.18,2.18),f0,kd,max(k==3?.123:.226,a));
+ vec3 keyPower=vec3(2.56,2.18,2.18);
+ if(k==6)keyPower*=mix(vec3(1.),vec3(.52,.21,.079),wet*smoothstep(17.,24.,length(world.xz)));
+ c+=ks*ggx(n,v,keyLight,keyPower,f0,kd,max(k==3?.123:.226,a));
  c+=ss*ggx(n,v,sun,vec3(6.95,2.22,.607),f0,kd,max(.104,a));
  if(k!=4){
    float glow=0.;

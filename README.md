@@ -8,7 +8,9 @@ A continuous 30-second camera move circles the sculpture. Scroll or swipe vertic
 
 Click or tap for sound. Use **A** to mute, **J** for the crown, **W** for the waterline, **R** for the shoreline, **M** for the clay model, **T** to see the triangles and **Space** to pause. Scroll or pinch to zoom in the detail views.
 
-Open the browser’s developer tools and inspect Network as you reload. You can also check the triangle count in the canvas element’s data-triangles attribute. The interactive mesh uses 2,757,044 triangles. The optional full build uses 8,271,942 and requires more GPU memory.
+Open the browser’s developer tools and inspect Network as you reload. You can also check the triangle count in the canvas element’s data-triangles attribute. The interactive mesh uses 3,451,224 triangles. The optional full build uses 9,926,874 and requires more GPU memory.
+
+The [face functions](sculpt.mjs#L12-L98) define cross sections of the skull, then displace one continuous surface to form the brows, eyelids, nose, lips and chin. The head surface alone uses 279,328 indexed triangles in the default scene and 1,153,280 at full resolution. Those counts exclude the crown and ornaments.
 
 ## Source
 
@@ -54,12 +56,12 @@ The three stereo loops are included. To remix them from the takes, use Python wi
 
 ## How it works
 
-- [sculpt.mjs](sculpt.mjs) builds the sculpture, hardware and environment with Three.js. [bake.mjs](bake.mjs) serializes the indexed meshes and camera bounds. Interactive geometry has about 2.76 million triangles and the detailed scene has about 8.27 million.
+- [sculpt.mjs](sculpt.mjs) builds the sculpture, hardware and environment with Three.js. [bake.mjs](bake.mjs) serializes the indexed meshes and camera bounds. Interactive geometry has about 3.45 million triangles and the detailed scene has about 9.93 million.
 - [viewer.html](viewer.html) uses Three.js for the camera, controls and mesh inspection. [server.mjs](server.mjs) sends camera and time parameters to the [native Metal 4 renderer](native/main.mm) on this Mac and returns pixel buffers over loopback. Serving the HTML alone skips the renderer.
 - [trace.metal](native/trace.metal) animates geometry, evaluates procedural materials and fire, traces light and resolves the image. Interactive playback uses a shorter light path with approximate diffuse illumination. Refined frames and offline exports use multi-bounce tracing.
 - The rubies use polished domes. Both renderers approximate optical absorption along a refracted chord and use the internal reflection direction to shape the return. The center stone uses its actual ellipsoid dimensions. Smaller settings use a spherical approximation. The gold trails follow the individual triangles of the eroded cheek. The raised collar and pear share one surface.
 - The public renderer filters moving highlights using the preceding frame and the head transform. It rejects inconsistent depths. Pausing and the full mesh view request multisampling where available. The crown camera tracks the rise and rotation of the sculpture.
-- Two wrapped mountain ranges surround the lake. Eight hot summits feed branching, animated fissures. The three near falls use displaced cliff geometry with a flared base. The bank and lake sample one thermal field across the moving waterline. In close-up, light scattered across the join softens the transition. These effects approximate molten flow without simulating fluid dynamics.
+- Two wrapped mountain ranges surround the lake. Eight hot summits feed branching, animated fissures. The three near falls use displaced cliff geometry with a flared base. The bank and lake sample one thermal field across the moving waterline. In close-up, light scattered across the join softens the transition. Low sheets climb rounded basalt ledges as each wave arrives. Small groups of droplets leave the crest on ballistic arcs. These effects approximate molten flow without simulating fluid dynamics.
 - The rear engraving uses procedural relief, roughness and gold coloration. A view-dependent reflection travels across the jewelry. The narrow lines on the rear are filtered in the browser using their projected size.
 - The waterline shader evaluates current wave height and 18 historical samples at 0.2-second intervals. It follows each stone point through the head's motion. A rough, dark stain lingers after the smoother, reflective film starts receding. The rock surfaces track the same history at fixed positions. The contact history repeats on the loop and works when seeking. This is an approximation of wetting and drainage, without a fluid solver.
 

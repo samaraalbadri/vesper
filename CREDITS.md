@@ -70,3 +70,8 @@ These individual Pinterest stills were inspected from the [lava landscape collec
 - [Fractured spires](https://au.pinterest.com/pin/e1_AfqPShyWPosL4RDy9cGiY5Gpm7UQA0Zyr1GCdD8_vYfAoSN1StZW/) shows NUARE and N3TWORK marks. Tilted masses and dispersed glowing cracks informed the raked crests and broken lava benches.
 - [Lava animation](https://au.pinterest.com/pin/e1_AfqPShwEQ6E3EmjrZkOrzGQqJntKG17VjlXbL7E9oKAmRFWu2uMF/) from the [animation collection](https://au.pinterest.com/ideas/lava-animation/919661088003/) was inspected across its GIF frames. A persistent hot center and a darker moving rim informed the thermal variation. No creator credit was visible. The wave and camera studies above informed the continuous orbit.
 - [Pearl brooches on velvet](https://au.pinterest.com/pin/e1_AfqPShw3d9Xmr-0wXrEe0Xz9NW1Ny-QX33AtTZWvksSOdeyY5AaA/) from the vintage brooch collection above show tapering silver curves and irregular catches of light on spaced granules. These informed the interlaced lines and moving glint. The fine dark grooves on the antique oval pin above informed the engraved recesses. No original creator was visible for either study.
+
+### Motion at the shoreline
+
+- [Fast run and onboard spray](https://au.pinterest.com/pin/e1_AfqPShwASnX0H2fi5n-c69X9Lqtw_bBkLNnH7kwDJKPe0HSGy2nT/) credits Jesse Orrall for voice and senior production. In the sampled motion a surge breaks into separate drops with clear gaps between them. This informed the timing of the small groups of droplets around the falls.
+- [Stern wake in low sun](https://au.pinterest.com/pin/e1_AfqPShwG8J-6l_K4zXfDupgYZDjd2ijyIwvabesA3h07PiSWlAY/) shows dark troughs beneath briefly lit crests. This informed the short, uneven waves climbing the banks. No creator credit was visible.
