@@ -11,20 +11,21 @@ function camera(t) {
  const y=.115+.114*sin(phase*2)+.029*sin(3*phase)
  if(t>=4.5 && t<8) {
    const u=(t-4.5)/3.5
-   const a=.78-.51*u-yaw
-   const x=(.42+.51*u)*cos(yaw)-1.88*sin(yaw), z=1.88*cos(yaw)+(.42+.51*u)*sin(yaw)
-   const r=5.06-.76*u
-   return [x+r*sin(a),4.56-1.77*u+y,z+r*cos(a),x,3.41-1.11*u+y,z,24,.028]
+   const fall=u*u*(1.81-.81*u)
+   const a=.57-.42*u-yaw
+   const x=(.12+.84*fall)*cos(yaw)-1.88*sin(yaw), z=1.88*cos(yaw)+(.12+.84*fall)*sin(yaw)
+   const r=4.28+.46*u
+   return [x+r*sin(a),4.92-2.48*fall+y,z+r*cos(a),x,3.83-1.93*fall+y,z,24,.017]
  }
  if(t>=8 && t<12.5) {
    const u=(t-8)/4.5, a=.52-.64*u
-   return [5.45*sin(a),.77+.89*u,2+5.45*cos(a),0,.45+.14*u,2.24,21,.021]
+   return [5.45*sin(a),.77+.89*u,2+5.45*cos(a),0,.45+.14*u,2.24,21,.026]
  }
  // The opening and ending share one moving shot across the loop seam.
  const s=t>12?t-20:t
  const a=.388+.105*s-.00033*s*s*s
  const r=18.35-.124*s
- return [r*sin(a)-.22,4.1+1.48*sin(.335*s),r*cos(a),-.22,3.12,0,30.7,.018]
+ return [r*sin(a)-.22,4.1+1.48*sin(.335*s),r*cos(a),-.22,3.12,0,30.7,.044]
 }
 mkdirSync('renders',{recursive:true})
 const trace=spawn('.cache/trace',[],{stdio:['pipe','pipe','inherit']})

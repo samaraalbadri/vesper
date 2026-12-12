@@ -11,7 +11,7 @@
 <canvas aria-label="Live Three.js sculpture. Drag to orbit, tap for audio, press T to see triangle edges."></canvas>
 <script type="module">
 // VESPER · https://github.com/samaraalbadri/vesper
-// Drag to orbit. Scroll to zoom. T for triangles, M for clay, W for water,
+// Drag to orbit. Scroll to zoom. J for jewelry, R for rocks, T for triangles, M for clay, W for water,
 // A for audio, Space to pause, Esc to resume the guided camera.
 // All the scene code is here. The imports are standard Three.js libraries.
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -70,10 +70,19 @@ export function sculpt(preview=false){
    parent.add(o);return o
  }
  function ball(id,p,x,y=x,z=x,r){
-   const o=add(new T.SphereGeometry(1,max(x,y,z)>.12?(preview?28:52):(preview?9:16),max(x,y,z)>.12?(preview?16:32):(preview?6:10)),id,p,r);o.scale.set(x,y,z);return o
+   // Give every polished stone enough rings for a smooth moving highlight.
+   // The width of tiny garnets is far more visible than that of distant sparks.
+   const radius=max(x,y,z), jewel=id===3,hero=jewel&&radius>.3
+   const steps=hero?(preview?104:160):jewel?
+      (radius>.18?(preview?64:108):radius>.06?(preview?36:62):(preview?20:30)):
+      radius>.12?(preview?40:68):radius>.041?(preview?22:32):(preview?14:20)
+   const o=add(new T.SphereGeometry(1,steps,Math.ceil(steps*.59)),id,p,r)
+   o.scale.set(x,y,z)
+   return o
  }
  function ring(id,p,R,r,s=1,rot){
-   const o=add(new T.TorusGeometry(R,r,preview?8:12,Math.max(32,Math.ceil(124*R))),id,p,rot);o.scale.y=s;return o
+   const o=add(new T.TorusGeometry(R,r,preview?22:34,max(preview?112:164,Math.ceil(158*R))),id,p,rot)
+   o.scale.y=s;return o
  }
  function surface(id,n,m,fn,loop=true){
    const g=new T.BufferGeometry(),verts=[],ix=[]
@@ -85,7 +94,8 @@ export function sculpt(preview=false){
    g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(ix);g.computeVertexNormals();return add(g,id)
  }
  function wire(id,n,fn,r,rad=8){
-   if(preview){rad=Math.min(rad,7);n=Math.max(10,Math.ceil(n*.66))}
+   if(preview){rad=Math.min(rad,n>=80?12:8);n=Math.max(12,Math.ceil(n*.83))}
+   else if(n>=80)rad=max(14,rad)
    const line=new T.CatmullRomCurve3(Array.from({length:n+1},(_,i)=>fn(i/n)))
    const frame=line.computeFrenetFrames(n,false)
    const pts=line.getSpacedPoints(n)
@@ -95,26 +105,59 @@ export function sculpt(preview=false){
      return pts[i].clone().addScaledVector(frame.normals[i],cos(tau*u)*w).addScaledVector(frame.binormals[i],sin(tau*u)*w)
    })
  }
- surface(0,preview?380:848,preview?310:680,(u,v)=>{
+ const skinCols=preview?406:848,skinRows=preview?344:680
+ const skin=surface(0,skinCols,skinRows,(u,v)=>{
    const y=-3.05+6.28*v,a=tau*u,c=cos(a),x=sin(a)*profile(y,widths),b=profile(y,backs),f=profile(y,fronts)
    let z=c>0&&v>0&&v<1?face(x,y):(f+b)*.5+(f-b)*.5*c
    const deep=.0045*noise(x*16,y*16,z*16)+.013*noise(x*5,y*5,z*5)
    const d=(deep-.043*step(.44,.86,noise(x*3,y*3,z*3)))*(.47+.73*step(.8,1.7,abs(x)))
    return V(x*(1+d*.43),y,z*(1+d*.45))
  })
- function onFace(x,y,lift){return V(x,y,face(x,y)+lift)}
+ // Sample the actual sculpt triangles under a surface detail, including the
+ // eroded heights. Row x coordinates stay monotone on the front of the face.
+ const pos=skin.geometry.attributes.position
+ function skinAt(x,y){
+   const row=(y+3.05)*skinRows/6.28,j=Math.floor(row),f=row-j
+   const i=(r,k)=>r*skinCols+(k+skinCols)%skinCols
+   const lerp=(a,b)=>a+(b-a)*f
+   const slice=k=>lerp(pos.getX(i(j,k)),pos.getX(i(j+1,k)))
+   let lo=-Math.floor(skinCols/4),hi=-lo
+   while(hi-lo>1){const mid=(lo+hi)>>1;if(slice(mid)<x)lo=mid;else hi=mid}
+   const a=i(j,lo),b=i(j,hi),c=i(j+1,lo),d=i(j+1,hi)
+   const diagonal=lerp(pos.getX(b),pos.getX(c))
+   const slope=(u,v)=>(pos.getZ(u)-pos.getZ(v))/(pos.getX(u)-pos.getX(v))
+   return lerp(pos.getZ(b),pos.getZ(c))+(x-diagonal)*(x<diagonal?slope(b,a):slope(d,c))
+ }
+ function onFace(x,y,lift){return V(x,y,skinAt(x,y)+lift)}
  for(const s of [-1,1]){
    wire(2,80,t=>{let x=.295+t*1.237;return onFace(s*x,lid(x)-.003,.014)},t=>.042*pow(sin(t*PI),.65),12)
    wire(1,88,t=>{let x=.322+t*1.31;return onFace(s*x,lid(x)+.044,.013)},t=>.022*sin(PI*t)**.67)
    wire(2,90,t=>onFace(s*(.276+t*1.336),.585+.237*sin(PI*t*.958)-.045*t,.016),t=>.074*pow(sin(PI*t),.55)*(1.25-t*.75),12)
    wire(1,90,t=>onFace(s*(.29+t*1.34),.628+.249*sin(PI*t*.958)-.052*t,.026),t=>.018*sin(PI*t))
-   // Tapered, inlaid tracks descend from each closed eye.
+   // Elliptical gold rivulets run along the skin and pool at rounded tips.
+   // The lower back of the cross section is continuously embedded in stone.
    for(let j=0;j<3;j++){
-    const x=.984+.122*j
-    wire(j===1?4:1,148,t=>{
-      let y=lid(x)+.044-t*[1.08,1.90,.726][j],a=x+.052*sin(t*3.1)+.012*sin(12*t)
-      return onFace(s*a,y,.014+.034*bell((y-lid(x))/.034))
-    },t=>[.018,.021,.012][j]*(.63+.38*cos(t*PI)+.77*bell((t-.963)/.035)))
+     const x=.984+.122*j,len=[1.08,1.9,.726][j],size=[.018,.028,.012][j]
+     const offset=s*.68+j*1.357
+     surface(1,preview?24:36,preview?154:265,(u,v)=>{
+       const t=1-(1-v)**1.36
+       const y=lid(x)+.048-t*len
+       const tipLength=1.42*size/len
+       const hTip=(1-t)/tipLength
+       const fullTip=hTip<1?sqrt(max(0,1-sq(1-hTip))):bell((hTip-1)/1.36)
+       const wobble=.047*sin(t*3.1)+.016*sin(t*10+offset)+.004*sin(t*31+offset)
+       const path=s*(x+wobble*step(0,.11,t))
+       const swell=.74+.18*cos(t*6)+.18*sin(13*t+offset)+.085*cos(36*t+offset)
+       const w=size*((swell+.62*bell(t/.12))*step(.8,2.39,hTip)+1.42*fullTip)*sqrt(saturate(t/.019))
+       const a=tau*u,X=path+w*sin(a)
+       const h=lid(x)-y
+       // Bridge the carved eyelid groove before flowing over the cheek.
+       const mount=skinAt(X,lid(x)+.042)+.011
+       const support=skinAt(X,y)
+       const bridge=(1-step(.009,.073,h))*max(0,mount-support)
+       const z=support+.001+.27*w+.84*w*cos(a)+bridge*(.58+.42*cos(a))
+       return V(X,y,z)
+     }).name="tear"
    }
  }
  // Cap of fluted dark stone embracing the rear of the head.
@@ -133,17 +176,22 @@ export function sculpt(preview=false){
    const a=i*tau/56, L=(i%2===0?1.58:.85)+.25*cos(a*8)+.55*max(0,cos(a))**4
    const place=(d,r,z)=>polar(a+d,r,z)
    // Folded lancets with a raised spine, rolled borders and openwork loops.
-   surface(i%2?1:2,preview?10:22,36,(u,t)=>{
+   surface(i%2?1:2,preview?18:34,preview?42:64,(u,t)=>{
      const b=tau*u,w=sin(PI*t)**.68*(1.29-.91*t)
      return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t+.014*w*cos(6*b)*sin(PI*t))
    })
    for(let s of [-1,1]){
     wire(1,28,t=>place(s*.047*sin(t*PI)**.68*(1.29-.91*t),2.62+(L+.83)*t,.061+.148*t*t),t=>.024*(1-.83*t))
-    wire(1,26,t=>place(s*.054*sin(t*PI)**.85,2.664+.791*t,.183+.036*sin(t*PI)),.017)
+    wire(1,26,t=>place(s*.054*sin(t*PI)**.85,2.664+1.11*t,.183+.036*sin(t*PI)),.017)
    }
    wire(1,24,t=>place(0,2.65+(L+.794)*t,.061+.115*sin(PI*t)**.68*(1.29-.91*t)+.15*t*t),t=>.032*(1-t*.9))
-   ball(1,place(0,3.12,.203),.113,.154,.058,[0,0,-a])
-   ball(i%4?3:1,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
+   ball(1,place(0,3.415,.185),.113,.154,.077,[0,0,-a])
+   ball(i%4?3:1,place(0,3.415,.252),.082,.126,.066,[0,0,-a])
+   // A continuous fine bezel around each of the smaller inset stones.
+   surface(1,preview?38:68,preview?9:14,(u,t)=>{
+     const R=.009*cos(tau*t)
+     return place((.081+R)*sin(tau*u)/3.415,3.415+(.124+R)*cos(tau*u),.258+.009*sin(tau*t))
+   })
    ball(1,place(PI/56,3.405,.001),.055)
  }
  for(let s of [-1,1]){
@@ -153,26 +201,35 @@ export function sculpt(preview=false){
    for(let j=-1;j<=1;j++){
     wire(j===0?2:1,130,t=>rail(t).add(V(0,j*.082,0)),j===0?.072:.034,16)
    }
-   for(let i=4;i<=24;i++){
-    const t=i/25
-    ball(1,rail(t).add(V(0,0,.061)),i%4?.032:.052)
+   // Terminate the rolled rails inside a curved ferrule on either
+   // shoulder of the raised oval. Gather the three strands underneath.
+   const shoulder=rail(.177)
+   ball(1,shoulder.clone().add(V(0,0,.019)),.049,.126,.091)
+   ball(1,shoulder.clone().add(V(.012*s,-.087,.038)),.045,.043,.055)
+   for(let i=6;i<=24;i++){
+    const t=(i-.37)/24.6
+    ball(1,rail(t).add(V(0,0,.085+.045*t**4)),i===24?.03:i%4?.028:.039)
    }
    for(let j=0;j<3;j++){
      const cord=t=>{
-       const base=rail(.127+.873*t)
+       const base=rail(.182+.818*t)
        const sag=sin(PI*t)
-       return base.add(V(0,-.056-(.226+.122*j)*sag,.066*sag+.018*j*sag+.006))
+       return base.add(V(0,-.056-(.226+.138*j)*sag,.066*sag+.018*j*sag+.006+.038*(1-step(0,.143,t))))
      }
      wire(1,84,cord,.013)
-     for(let i=1;i<24;i++){
+     for(let i=2;i<23;i++){
         const spread=sin(PI*i/24)
-        const r=min(i%4?.018:.036,.041*spread)
-        ball((i%4||!j)?1:3,cord(i/24),r,r*1.36,r)
+        const r=min(i%4?.016:.032,.055*spread)
+        ball((i%4||!j)?1:3,cord(i/24),r,r*1.22,r)
      }
    }
    const socket=rail(1)
-   ball(1,socket.clone().add(V(-s*.054,0,-.087)),.175,.173,.27,[0,.69*s,0])
-   ball(3,socket.clone().add(V(s*.131,0,.113)),.089,.109,.079,[0,.69*s,0])
+   // Mount the end stone and its rolled seat on the same outward axis.
+   const axis=[0,.81*s,0], along=(d)=>socket.clone().add(V(s*sin(.81)*d,0,cos(.81)*d))
+   ball(1,along(-.091),.159,.165,.25,axis)
+   ball(2,along(.122),.118,.137,.05,axis)
+   ring(1,along(.159),.091,.013,1.218,axis)
+   ball(3,along(.16),.09,.109,.079,axis)
    // Temple shields and hanging strings of metal and garnet.
    ball(2,V(s*2.099,-.072,-.14),.314,.962,1.05)
    // Recessed metal carrier behind the fine outer wires.
@@ -189,67 +246,67 @@ export function sculpt(preview=false){
     let dir=V(.012*s,-.954,-.30),len=.742-.094*abs(j)
     const bead=t=>p.clone().addScaledVector(dir,t*len)
     wire(1,28,bead,.016)
-    for(let k=0;k<7;k++)ball(k%3?1:3,bead(k/7),.024+(k%3?0:.021))
-    ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1.11),.052,.096,.052,[.304,0,0])
+    for(let k=1;k<6;k++)ball(k===3?3:1,bead(k/7),k===3?.041:min(.024,len*.054))
+    ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1+.102/len),.052,.096,.052,[.304,0,0])
    }
  }
+ // Raised oval plinth beds into the brow. The braid and rolled edges
+ // have clearance over the ridge of the nose even at their lowest point.
+ surface(2,preview?96:156,36,(u,t)=>{
+   const k=sqrt(1-(2*t-1)**6)
+   return V(.31*k*sin(tau*u),1.428+.501*k*cos(tau*u),2.027+.269*t)
+ })
+ const mount=head.children.length
  // A chased bezel and recessed support keep the small beads seated.
  for(let j=0;j<2;j++)ring(1,V(0,1.428,2.18),.234+.069*j,.029,1.64)
  ball(1,V(0,1.428,2.15),.232,.398,.13)
  ring(2,V(0,1.428,2.155),.267,.049,1.63)
  ring(1,V(0,1.428,2.238),.203,.016,1.69)
- // An oval cut with a flat table, staggered facets and recessed pavilion.
- const facets=[],indices=[],sectors=20
- const tiers=[[.001,-.095],[.985,-.018],[1,0],[.982,.018],[.82,.076],[.60,.108],[.51,.116],[.001,.116]]
- const cut=(j,k)=>{
-   const [r,z]=tiers[j],a=tau*(k+(j===4?.5:0))/sectors
-   return V(.196*r*sin(a),1.428+.331*r*cos(a),2.247+z)
- }
- function facet(a,b,c){
-   for(const p of [a,b,c]){indices.push(indices.length);facets.push(...p.toArray())}
- }
- for(let j=0;j<tiers.length-1;j++)for(let k=0;k<sectors;k++){
-   const a=cut(j,k),b=cut(j,k+1),c=cut(j+1,k),d=cut(j+1,k+1)
-   facet(a,c,b);facet(b,c,d)
- }
- for(const j of [0,tiers.length-1])for(let k=0;k<sectors;k++)
-    facet(cut(j,k),cut(j,k+1),V(0,1.428,2.247+tiers[j][1]))
- const gem=new T.BufferGeometry()
- gem.setAttribute('position',new T.Float32BufferAttribute(facets,3))
- gem.setIndex(indices);gem.computeVertexNormals()
- add(gem,3)
+ // Oval cabochon. The uninterrupted polished dome seats inside the
+ // rolled bezel. The matching optical model is in the gemstone shader.
+ ball(3,V(0,1.428,2.244),.199,.336,.148)
  // The six gold claws turn over the girdle, each tied into the back plate.
  for(let i=0;i<6;i++){
    const a=tau*(i+.5)/6
-   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.128*sin(1.46*t))
+   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.135*sin(1.46*t))
    wire(1,15,claw,t=>.018+.004*sin(PI*t),10)
    ball(1,claw(1),.018)
  }
- for(let j=0;j<2;j++)wire(1,288,t=>{
+ for(let j=0;j<2;j++)wire(1,476,t=>{
    const a=t*tau,b=a*38+j*PI
    return V((.303+.009*cos(b))*sin(a),1.428+(.499+.009*cos(b))*cos(a),2.207+.008*sin(b))
  },.007)
- for(let i=0;i<30;i++)ball(1,V(.273*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.193),i%5?.021:.044)
- wire(1,10,t=>V(0,.848+t*.27,2.196),.023)
- // A small polished pear with a rolled collar below the central ruby.
- surface(1,preview?24:48,28,(u,t)=>{
-   const a=tau*u,r=.055*sin(PI*t)**.63*(1.32-.79*t)*(1+.049*cos(9*a))
-   return V(r*sin(a),.766+.202*t,2.225+r*cos(a))
+ for(let i=0;i<30;i++)ball(1,V(.27*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.211),i%5?.019:.034)
+ // Roll the front lip directly into the neck of the drop. One continuous
+ // section from foot to socket, so the rim can never float across the pear.
+ wire(1,18,t=>V(0,.939+t*.157,2.216-.031*t),.022,14)
+ surface(1,preview?56:88,preview?68:108,(u,t)=>{
+   const a=tau*u,y=.769+.225*t
+   const ridge=bell((y-.959)/.008)
+   const taper=sin(PI*t)**.58
+   const r=.055*taper*(1.29-.83*t)*(1+.025*cos(9*a))+.009*ridge
+   return V(r*sin(a),y,2.225+r*cos(a)+.006*ridge*(.5+.5*cos(a)))
  })
- ring(1,V(0,.929,2.225),.044,.009,1,[PI/2,0,0])
+ for(const part of head.children.slice(mount))part.position.z+=.127
  // Catenaries between alternate spines. Stagger the beads against each nested arc.
  for(let i=-16;i<16;i+=2){
   const angle=i*tau/56
   for(let j=0;j<2;j++){
-   const z=.16+j*.026
+   const z=.357+j*.061
    const arc=t=>{
      let a=angle+tau/28*t
-     return polar(a,3.95+.39*cos(a*8)*.46+.45*max(0,cos(a))**4+.32*j-(.343+.106*j)*4*t*(1-t),z+.044*sin(PI*t))
+     return polar(a,4.11+.39*cos(a*8)*.46+.45*max(0,cos(a))**4+.32*j-(.343+.106*j)*4*t*(1-t),z+.044*sin(PI*t))
    }
    wire(1,26,arc,.011)
-   for(let k=0;k<14;k++)ball(k%4?1:3,arc(k/14),k%4?.016:.032)
-   ball(1,arc(0),.069,.072,.17)
-   if(i===14)ball(1,arc(1),.069,.072,.17)
+   for(let k=1;k<14;k++)ball(k%4?1:3,arc(k/14),k%4?.016:.032)
+   function fasten(t){
+     const p=arc(t)
+     const heel=Z+.083
+     wire(1,16,u=>V(p.x,p.y,heel+(p.z-heel)*u),.027,12)
+     ball(1,p,.045,.045,.041)
+   }
+   fasten(0)
+   if(i===14)fasten(1)
   }
  }
  parent=scene
@@ -472,13 +529,14 @@ vec3 flame(vec3 ro,vec3 rd,float dist,float t,float jitter){
      vec3 q=vec3(p.x*5.+float(i)*33.,log(1.25+max(y,-.125)*3.3)*2.31,p.z*5.54);
      vec3 a=q-vec3(0.,phase*6.2,0.),b=q-vec3(0.,fract(phase+.5)*6.2,0.);
      float d=mix(fb(a,4),fb(b,4),blend);
-     float value=(d-.46)*1.29+.312-length(p.xz)*1.43-y*.388;
+     float flicker=mix(noise(a*3.39+d),noise(b*3.39+d),blend);
+     float value=(d-.46)*1.31+.294-length(p.xz)*1.46-y*.364+.107*(flicker-.5);
      float density=smoothstep(.048,.141,value);
-     heat=max(heat,density*(1.-.49*y));
+     heat=max(heat,density*(.76+.28*flicker-.47*y));
      amount+=density*stepSize/s;
      smoke+=smoothstep(.44,.69,d)*smoothstep(.4,1.,y)*stepSize/s;
    }
-   rgb+=vec3(6.9,1.17*sq(heat),.169*sq(sq(heat)))*min(1.44,amount*4.07)*heat+vec3(.108,.029,.022)*smoke;
+   rgb+=vec3(5.86,1.00*sq(heat),.151*sq(sq(heat)))*min(1.44,amount*3.14)*heat+vec3(.108,.029,.022)*smoke;
  }
  return rgb;
 }
@@ -559,7 +617,7 @@ float surfaceY(vec2 p,float phase){
  return (1.-f.x-f.y)*(a.y+wave(a.xz,phase).x)+f.x*(b.y+wave(b.xz,phase).x)+f.y*(c.y+wave(c.xz,phase).x);
 }
 struct Material{vec3 albedo,emission;float rough,metal;};
-Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
+Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock,float viewDist){
  float a=fb(p*3.1,4),b=noise(p*51.),f=noise(p*163.);
  vec3 grain=vec3(b,noise(p*51.+31.),noise(p*51.+6.))-.5;
  vec3 pores=vec3(f,noise(p*163.+8.),noise(p*163.+21.))-.5;
@@ -585,24 +643,28 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
    float heat=sq(t)*(.28+1.17*chips);
    m.emission=vec3(7.5*heat,1.41*sq(heat),.189*heat*heat*heat)+vec3(.44,.024,.002)*t;
    m.albedo=vec3(.027,.022,.039)*(.4+a);
-   m.rough=.18+.34*smoothstep(.36,.67,k);
-   bump=bump*(.71-.49*t)+(vec3(a,0.,v)-vec3(.5,0.,.5))*.55;
+   m.rough=.193+.14*smoothstep(14.,33.,viewDist)+.34*smoothstep(.36,.67,k);
+   bump=bump*(.66-.44*t)*(1.-.76*smoothstep(10.,29.,viewDist))+(vec3(a,0.,v)-vec3(.5,0.,.5))*.55;
  }else if(id==1){
-   // Fine crossed lap marks and irregular planishing under a polished edge.
-   float grainA=noise(p*vec3(32.,415.,86.));
-   float grainB=noise(p.yzx*vec3(41.,295.,101.));
-   float cuts=smoothstep(.73,.97,max(grainA,grainB));
-   float pat=smoothstep(.53,.78,a+.12*b)*smoothstep(.29,.70,b+.07*f);
+   // Rolled gold with long polishing marks, softer tool marks at a distance
+   // and low-reflectance pits. Both colour and roughness follow the wear.
+   float grainA=noise(p*vec3(28.,331.,81.));
+   float grainB=noise(p.yzx*vec3(29.,265.,93.));
+   float fine=1.-smoothstep(2.7,8.,viewDist);
+   float cuts=smoothstep(.67,.91,max(grainA,grainB))*fine;
    float hammer=noise(p*22.+.19);
-   m.albedo=mix(vec3(1.,.71,.29),vec3(.23,.09,.033),pat*.84);
+   float pat=smoothstep(.51,.79,a+.13*b)*smoothstep(.29,.68,b+.07*f);
+   float pits=smoothstep(.71,.92,.71*b+.29*f)*smoothstep(.31,.61,a);
+   float castGold=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
+   pat=saturate(.9*pat+.66*pits)*(1.-.72*castGold);
+   m.albedo=mix(vec3(1.,.71,.29),vec3(.194,.068,.021),pat);
    m.metal=1.;
-   m.rough=.136+.132*hammer+.19*pat+.086*cuts+.047*grainA;
-   bump=bump*.145+vec3(hammer-.5,grainA-.5,grainB-.5)*.032;
+   m.rough=.152+.129*hammer+.2*pat+.135*cuts+.047*(1.-fine)-.054*castGold;
+   bump=(grain*.059+pores*.035*fine+vec3(hammer-.5,grainA-.5,grainB-.5)*vec3(.041,.037*fine,.039*fine))*(1.+pat*1.5-.58*castGold);
  }else if(id==3){
-   float vein=fb(p*24.+9.,4);
-   m.albedo=vec3(.109,.002,.006)*(.59+.71*vein);
-   m.rough=.095+.045*b+.024*f;
-   bump*=.045;
+   m.albedo=vec3(.014,.00021,.0011);
+   m.rough=.082+.027*a+.013*b;
+   bump*=.012;
  }else if(id==4){
    m.emission=vec3(6.,1.025,.149)*(.68+a)*(.92+.17*sin(6.*clock+p.y*6.)+.11*sin(clock*11.+p.y*12.));bump*=.145;
  }else if(id==6){
@@ -649,40 +711,79 @@ Material material(int id,vec3 p,inout vec3 n,bool nearHit,float clock){
    float aeolian=noise(p*vec3(22.,104.,22.)+a*6.);
    m.albedo*=.67+.54*aeolian+.26*f-.57*chips;
    m.rough+=.17*chips-.063*aeolian;
-   bump*=.56+damage*3.6+.96*smoothstep(.56,.77,a)+1.81*chips;
+   bump*=.46+damage*2.7+.81*smoothstep(.56,.77,a)+1.81*chips;
    if(nearHit){
      // Approximate the relief gradient of the flaked stone and eroded fissures.
      vec3 u=normalize(cross(n,abs(n.y)>.97?vec3(1.,0.,0.):vec3(0.,1.,0.)));
      vec3 v=cross(n,u);
      vec3 dx=u*.004,dy=v*.004;
      float gx=noise((p+dx)*51.)-noise((p-dx)*51.),gy=noise((p+dy)*51.)-noise((p-dy)*51.);
-     bump+=(u*gx+v*gy)*(.27+.49*chips);
+     bump+=(u*gx+v*gy)*(.21+.42*chips);
      if(e<.068){
      vec3 ridge=u*(edge((w+dx)*.705)-edge((w-dx)*.705))+v*(edge((w+dy)*.705)-edge((w-dy)*.705));
      bump-=ridge*92.*exp(-e*58.);
      }
    }
  }
- if(nearHit)n=normalize(n+bump);
+ if(nearHit){
+   if(id==0||id==2)bump*=1.-.45*smoothstep(4.,18.,viewDist);
+   n=normalize(n+bump);
+ }
  return m;
 }
-// Reflections from the bright rims of the sky and molten horizon.
-// Use the refracted view to move the red internal reflections across
-// each cut of the jewel as the camera travels around the head.
-vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m){
+// Two elongated light reflections. The polished dome sees the same
+// sky sources as the adjacent gold. No synthetic stripe on the horizon.
+vec3 jewellery(int k,vec3 p,vec3 n,vec3 v,Material m,float clock){
  vec3 r=reflect(-v,n);
- float strip=exp(-sq((r.x+.52)*13.)-sq((r.y-.43)*2.2))*smoothstep(-.1,.5,r.z);
- float rim=exp(-sq((r.y-.045)*22.));
- float catchlight=exp(-sq((r.x-.71)*23.)-sq((r.y-.28)*5.1))*smoothstep(.04,.63,r.z);
- vec3 cards=vec3(1.,.94,.84)*(strip*1.41+catchlight*.8)+vec3(.54,.19,.041)*rim;
- if(k==1)return m.albedo*cards*(1.-m.rough);
- vec3 rayIn=refract(-v,n,.568);
- vec3 interior=p+rayIn*.133;
- float depth=fb(interior*19.5,4);
- float red=pow(saturate(dot(rayIn,normalize(vec3(.4,-.58,-.86)))),7.);
- float glint=pow(saturate(dot(r,normalize(vec3(.69,-.61,.53)))),21.);
- float fire=.021+.72*red*depth+.53*glint+.19*sq(depth);
- return vec3(fire,.006*fire,.036*fire)+cards*.39;
+ float face=smoothstep(.03,.68,r.z);
+ float sharp=1./(.085+sq(m.rough)*.97);
+ float card=exp(-sq((r.x+.51+.09*r.y)*sharp)-sq((r.y-.46)*4.17))*face;
+ float slit=exp(-sq((r.x-.74)*sharp*2.)-sq((r.y-.23)*7.9))*face;
+ vec3 lights=vec3(1.,.94,.88)*card+vec3(1.,.64,.37)*slit*.73;
+ if(k==1){
+   float broad=exp(-sq((r.x+.38)*2.67)-sq((r.y-.41)*1.96))*face;
+   float fire=exp(-sq((r.y+.46)*3.1))*(.37+.63*noise(r*4.+p+.28*sin(clock*2.)));
+   float molten=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
+   float horizon=exp(-sq((r.y+.28)*1.87))*molten;
+   return m.albedo*(vec3(.54,.29,.057)*horizon+lights*1.74+vec3(.34,.32,.36)*broad+vec3(.41,.132,.035)*fire)*(1.-m.rough);
+ }
+ // Corundum. Trace a refracted chord to an ellipsoidal back on the
+ // center stone, with a unit sphere approximation for small settings.
+ vec3 rayIn=refract(-v,n,1./1.76);
+ vec3 inward=rayIn;
+ inward.xz=turn(inward.xz,-yaw(clock));
+ vec3 ctr=vec3(0.,3.94825,1.83483);
+ vec3 delta=p-ctr;
+ float size=.046;
+ float chord=-2.*dot(rayIn,n);
+ vec3 back=normalize(n+rayIn*chord);
+ if(abs(p.x)<.21 && length(delta)<.38){
+   vec3 radii=vec3(.199,.336,.148);
+   vec3 pos=delta,dir=inward;
+   pos.yz=turn(delta.yz,.304)/radii.yz;pos.x/=radii.x;
+   dir.yz=turn(inward.yz,.304);dir/=radii;
+   float travel=-2.*dot(pos,dir)/dot(dir,dir);
+   back=normalize((pos+dir*travel)/radii);
+   back.yz=turn(back.yz,-.304);
+   back.xz=turn(back.xz,yaw(clock));
+   size=.148;
+   chord=travel/size;
+ }
+ vec3 inside=p+inward*size*chord*.77;
+ float cloud=fb(inside*30.+.35,4);
+ float silk=smoothstep(.59,.84,noise(inside*vec3(64.,304.,71.)+cloud*1.92));
+ float nv=saturate(dot(n,v));
+ vec3 reflected=reflect(rayIn,back);
+ vec3 key=normalize(vec3(-.65,.81,.89));
+ float caustic=saturate(dot(reflected,key));
+ float arc=exp(-sq((caustic-.88)*12.));
+ float base=exp(-sq((n.y+.46)*3.7)-sq((n.x-.31)*1.79));
+ float optical=abs(chord)*(.74+.43*cloud);
+ vec3 beer=exp(-vec3(.89,4.38,3.36)*optical);
+ float focus=.114+.68*sq(caustic)+1.26*arc+2.95*base;
+ float seat=smoothstep(.01,.57,nv);
+ vec3 ruby=beer*focus*seat*(.27+1.09*cloud+.27*silk);
+ return ruby+vec3(.008,.00019,.00067)+lights*.91;
 }
 vec3 waterline(vec3 uv,vec3 p,vec3 geom,inout vec3 n,inout Material mat,
                  float phase,bool rock,out float wet) {
@@ -773,9 +874,9 @@ void main(){
  vec3 geom=normalize(surfaceNormal);
  if(dot(v,geom)<0.)geom=-geom;
  vec3 n=geom;
- Material m=material(k,rest,n,true,phase);
+ Material m=material(k,rest,n,true,phase,length(cameraPosition-world));
  if(k==6&&length(world.xz)>19.)detailStone(rest,length(cameraPosition-world),n,m);
- if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m);
+ if(k==1||k==3)m.emission+=jewellery(k,rest,n,v,m,phase);
  float wet=0.;
  if((k==0||k==2||k==6) && world.y<.74)
    m.emission+=waterline(rest,world,geom,n,m,phase,k==6,wet);
@@ -786,16 +887,28 @@ void main(){
  }
  float nv=clamp(dot(n,v),0.,1.);
  vec3 kd=m.albedo*(1.-m.metal);
- vec3 f0=mix(vec3(.044+.06*wet),m.albedo,m.metal);
+ vec3 f0=k==3?vec3(.076):mix(vec3(.044+.06*wet),m.albedo,m.metal);
  vec3 reflected=reflect(-v,n);
  vec3 ambient=mix(vec3(.88,.105,.047),vec3(.2,.21,.35),.5+.5*n.y);
  float altitude=smoothstep(-.12,.22,reflected.y);
  vec3 bounce=mix(vec3(.57,.11,.038)*(.33+1.5*noise(reflected*9.+world)),sky(reflected,false,phase),altitude);
+ // Filter hot returns on small metalwork and let the key shadow
+ // occlude the environment in the recesses of the settings.
+ float ks=shadow(stoneDepth,keyMatrix,rest);
+ float ss=shadow(sunDepth,sunMatrix,rest);
  bounce*=.66;
+ if(k==1||k==3){
+   float skyward=smoothstep(-.32,.41,reflected.y);
+   float lava=noise(reflected*3.3+world*.77+.29*sin(phase*2.));
+   vec3 lower=vec3(.71,.153,.037)*(.14+lava*lava*1.77);
+   vec3 upper=vec3(.225,.24,.36)*(.34+smoothstep(.08,.86,reflected.y));
+   bounce=mix(lower,upper,skyward)*(.34+.59*ks);
+   m.emission*=.49+.51*ks;
+ }
  if(wet>.02){
    vec3 pos=world+reflected*(world.y/max(.063,-reflected.y));
    vec3 down=vec3(0.,1.,0.);
-   bounce=mix(bounce,material(5,pos,down,false,phase).emission,wet*(1.-altitude));
+   bounce=mix(bounce,material(5,pos,down,false,phase,0.).emission,wet*(1.-altitude));
  }
  if(k==5){
    float r=length(world.xz);
@@ -803,6 +916,8 @@ void main(){
    float hot=fb(world*vec3(.62,.6,1.2)+.34*sin(phase*2.),3);
    m.emission=mix(m.emission,vec3(.17,.022,.01)+vec3(2.14,.475,.074)*hot*hot,.84*dist);
    m.rough+=.16*dist;
+   // Softer specular lobe on distant, unresolved ripples.
+   m.rough=max(m.rough,.43+.11*smoothstep(12.,38.,length(cameraPosition-world)));
    bounce*=smoothstep(2.,4.,r);
    m.emission*=.82+.18*smoothstep(2.,4.,r);
  }
@@ -810,10 +925,8 @@ void main(){
  vec3 c=m.emission+kd*ambient+bounce*mix(f0,vec3(1.),refl)*(.96-.31*m.rough);
  vec3 keyLight=normalize(vec3(-.76,.94,.78));
  float a=m.rough*m.rough;
- float ks=shadow(stoneDepth,keyMatrix,rest);
- float ss=shadow(sunDepth,sunMatrix,rest);
- c+=ks*ggx(n,v,keyLight,vec3(2.56,2.18,2.18),f0,kd,max(.226,a));
- c+=ss*ggx(n,v,sun,vec3(7.42,2.46,.638),f0,kd,max(.104,a));
+ c+=ks*ggx(n,v,keyLight,vec3(2.56,2.18,2.18),f0,kd,max(k==3?.123:.226,a));
+ c+=ss*ggx(n,v,sun,vec3(6.95,2.22,.607),f0,kd,max(.104,a));
  if(k!=4){
    float glow=0.;
    for(int j=0;j<9;j++){
@@ -823,34 +936,92 @@ void main(){
    c+=glow*vec3(.79,.121,.026)*(m.albedo+.021);
  }
  float depth=length(world-cameraPosition);
- float fog=k==6 ? (1.-exp(-.026*max(depth-19.,0.)))*(.145+.32*exp(-max(world.y,0.)*.54)) : (k==5?.23*smoothstep(15.,55.,depth):.002);
- c=mix(c,vec3(.635,.085,.037),fog);
+ float fog=k==6 ? (1.-exp(-.026*max(depth-19.,0.)))*(.186+.39*exp(-max(world.y,0.)*.54)) : (k==5?.23*smoothstep(15.,55.,depth):.002);
+ c=mix(c,vec3(.658,.109,.047),fog);
  if(clay>.5) c=(.26+ks*.75*max(0.,dot(geom,keyLight)))*(k==1?vec3(.46,.263,.076):vec3(.34,.236,.203));
  gl_FragColor=vec4(c,depth);
 }
 `
 const finishShader = `${movement}
 ${procedural}
-uniform sampler2D pixels;
+uniform sampler2D pixels,previousMap;
+uniform mat4 previousView;
+uniform vec3 previousOrigin;
+uniform float previousPhase,blendPrior;
 uniform mat4 inverseCamera;
 uniform vec3 origin;
 uniform vec2 pixel;
-uniform float phase, clay;
+uniform float phase, clay, focus;
 varying vec2 coord;
 void main(){
  vec4 point=inverseCamera*vec4(coord*2.-1.,.5,1.);
  vec3 ray=normalize(point.xyz/point.w-origin);
  vec4 hit=texture2D(pixels,coord);
- vec3 c=hit.a<=0.?sky(ray,true,phase):hit.rgb;
+ vec3 c=hit.rgb;
  if(clay<.5){
-   c+=flame(origin,ray,hit.a<=0.?160.:hit.a,phase,.5);
-   vec3 glow=vec3(0.);
-   for(int i=0;i<10;i++){
-     float t=float(i)+.5;
-     vec2 offset=vec2(cos(2.4*t),sin(2.4*t))*pixel*t*1.45;
-     glow+=min(vec3(4.),texture2D(pixels,coord+offset).rgb);
+   // Concentrate focus at the sculpture. Suppress subpixel sparkle by
+   // resolving the smaller of the two local directional contrasts.
+   float defocus=clamp(abs(1.-focus/max(hit.a,.1))-.16,0.,1.);
+   vec2 stepUV=pixel*(.68+1.52*defocus);
+   vec4 l=texture2D(pixels,coord-vec2(stepUV.x,0.));
+   vec4 r=texture2D(pixels,coord+vec2(stepUV.x,0.));
+   vec4 u=texture2D(pixels,coord+vec2(0.,stepUV.y));
+   vec4 d=texture2D(pixels,coord-vec2(0.,stepUV.y));
+   vec3 lum=vec3(.26,.63,.11);
+   float edgeX=abs(dot(l.rgb-r.rgb,lum)),edgeY=abs(dot(u.rgb-d.rgb,lum));
+   vec3 nearby=mix((l.rgb+r.rgb)*.5,(u.rgb+d.rgb)*.5,(edgeX+.03)/(edgeX+edgeY+.06));
+   float difference=abs(dot(nearby-c,lum))/(.15+dot(nearby+c,lum));
+   float amount=.073+.27*smoothstep(.05,.65,difference);
+   c=mix(c,nearby,amount);
+   // The crown is rigid in the head's space. Project the same surface
+   // into the preceding frame, rejecting revealed pixels and disocclusions.
+   vec3 pointNow=origin+ray*hit.a;
+   if(blendPrior>.5 && pointNow.y>.31 && dot(pointNow.xz,pointNow.xz)<34.){
+     vec3 old=pointNow;
+     old.xz=turn(old.xz,yaw(previousPhase)-yaw(phase));
+     old.y+=lift(previousPhase)-lift(phase);
+     vec4 clip=previousView*vec4(old,1.);
+     vec2 uv=clip.xy/clip.w*.5+.5;
+     if(clip.w>0.&&all(lessThan(abs(uv-.5),vec2(.499)))){
+        vec4 sampleBefore=texture2D(previousMap,uv);
+        float expected=length(old-previousOrigin);
+        float delta=abs(sampleBefore.a-expected)/max(.5,expected);
+        float weight=.39*(1.-smoothstep(.00095,.006,delta));
+        vec3 lo=min(hit.rgb,min(min(l.rgb,r.rgb),min(u.rgb,d.rgb)));
+        vec3 hi=max(hit.rgb,max(max(l.rgb,r.rgb),max(u.rgb,d.rgb)));
+        c=mix(c,clamp(sampleBefore.rgb,lo,hi),weight);
+     }
    }
-   c+=glow*.004;
+   if(defocus>.03){
+     vec3 soft=c;float sum=1.;
+     for(int i=0;i<8;i++){
+       float angle=float(i)*2.4;
+       vec4 tap=texture2D(pixels,coord+vec2(cos(angle),sin(angle))*stepUV*sqrt((float(i)+.5)*.18));
+       float w=1.-smoothstep(.12,.42,abs(tap.a-hit.a)/hit.a);
+       soft+=tap.rgb*w;sum+=w;
+     }
+     c=mix(c,soft/sum,smoothstep(.03,.67,defocus)*.89);
+   }
+   c+=flame(origin,ray,hit.a<=0.?160.:hit.a,phase,.5);
+   // Paired depth samples cancel on sloping faces. Restrict the
+   // occlusion to local contacts and avoid dark outlines against the sky.
+   vec3 glow=vec3(0.);
+   float cover=0.;
+   for(int i=0;i<7;i++){
+     float t=float(i)+.5;
+     vec2 offset=vec2(cos(2.4*t),sin(2.4*t))*pixel*(1.1+t*1.51);
+     vec4 a=texture2D(pixels,coord+offset),b=texture2D(pixels,coord-offset);
+     glow+=max(min(a.rgb,vec3(5.))-.59,vec3(0.))+max(min(b.rgb,vec3(5.))-.59,vec3(0.));
+     vec2 dz=hit.a-vec2(a.a,b.a);
+     vec2 oc=smoothstep(vec2(.002+.0008*hit.a),vec2(.018+.003*hit.a),dz)*(1.-smoothstep(vec2(.11),vec2(.41),dz));
+     float concave=smoothstep(.002,.029,dz.x+dz.y);
+     cover+=(oc.x+oc.y)*mix(.32,1.,concave);
+   }
+   c*=1.-.64*min(1.,cover/8.)*(1.-smoothstep(17.,31.,hit.a));
+   c+=glow*.0051;
+   // A restrained shoulder for hot metal and the white-hot seams.
+   float hot=smoothstep(.8,5.,dot(c,lum));
+   c*=vec3(.98,.963,.97)*(1.-.14*hot);
  }
  c*=1.-.72*dot(coord-.5,coord-.5);
  c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);
@@ -869,7 +1040,13 @@ orbit.enablePan=false
 orbit.rotateSpeed=.65
 const scene=new T.Scene()
 const full=new URLSearchParams(location.search).has('full')
-const surface=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true})
+const gl=renderer.getContext()
+const counts=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)
+const samples=Array.from(counts||[]).find(n=>n<=4)||0
+const target=ms=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true,samples:ms})
+let surface=target(0),prior=target(0),historyReady=false
+const still=target(samples)
+
 // Precompute the integer lattice once. The GPU interpolates eight corners
 // for each noise evaluation. No external textures or scene files are used.
 function noiseLattice(){
@@ -891,7 +1068,9 @@ function noiseLattice(){
 }
 const uniforms={
   lattice:{value:noiseLattice()},
-  phase:{value:0},clay:{value:0},pixels:{value:surface.texture},
+  previousMap:{value:prior.texture},previousView:{value:new T.Matrix4()},
+  previousOrigin:{value:new T.Vector3()},previousPhase:{value:0},blendPrior:{value:0},
+  focus:{value:16},phase:{value:0},clay:{value:0},pixels:{value:surface.texture},
   pixel:{value:new T.Vector2()},origin:{value:camera.position},
   inverseCamera:{value:new T.Matrix4()}
 }
@@ -943,7 +1122,8 @@ function build(){
   tide.needsUpdate=true
   uniforms.tide={value:tide};uniforms.side={value:side}
   let count=0
-  // Batch the thousands of individual procedural pieces into two draw calls.
+  // Keep the head in one draw. Batch the distant outcrops by island
+  // so the camera can cull them before the expensive stone shader runs.
   for(const head of [true,false]){
     const meshes=[]
     let nv=0,ni=0
@@ -956,7 +1136,10 @@ function build(){
     const data=new Float32Array(nv*8),index=new Uint32Array(ni)
     const point=new T.Vector3()
     let v=0,j=0
-    for(const mesh of meshes){
+    const islands=[]
+    const oceanIndex=meshes.findIndex(m=>m.material.userData.id===5)
+    for(const [indexInGroup,mesh] of meshes.entries()){
+      if(!head&&(indexInGroup===oceanIndex||indexInGroup<oceanIndex&&indexInGroup%9===0))islands.push(j)
       const g=mesh.geometry.applyMatrix4(mesh.matrixWorld)
       const kind=mesh.material.userData.id
       const h=kind===4&&!head ? mesh.position.y+1 : 0
@@ -972,6 +1155,19 @@ function build(){
     for(const [key,size,offset] of [['position',3,0],['normal',3,3],['kind',1,6],['ember',1,7]])
       geo.setAttribute(key,new T.InterleavedBufferAttribute(buffer,size,offset))
     geo.setIndex(new T.BufferAttribute(index,1))
+    if(!head){
+      for(let i=0;i<islands.length-1;i++){
+        const islandGeo=new T.BufferGeometry()
+        for(const [key,attribute] of Object.entries(geo.attributes))islandGeo.setAttribute(key,attribute)
+        const first=islands[i],last=islands[i+1]
+        islandGeo.setIndex(new T.BufferAttribute(index.subarray(first,last),1))
+        const box=new T.Box3()
+        for(let j=first;j<last;j++)box.expandByPoint(point.fromArray(data,8*index[j]))
+        islandGeo.boundingSphere=box.getBoundingSphere(new T.Sphere())
+        scene.add(new T.Mesh(islandGeo,solid))
+      }
+      geo.setDrawRange(islands.at(-1),ni-islands.at(-1))
+    }
     const model=new T.Mesh(geo,solid)
     model.frustumCulled=false
     scene.add(model)
@@ -1009,6 +1205,24 @@ function shadowMap(direction,light){
 }
 shadowMap(new T.Vector3(-.76,.94,.78),'stone')
 shadowMap(new T.Vector3(-.607,.041,-.7936),'sun')
+// Resolve thin gold and chains against the real sky in linear light.
+const skyQuad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+ uniforms,depthWrite:false,
+ vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,1.,1.);}',
+ fragmentShader:movement+procedural+`
+ uniform mat4 inverseCamera;
+ uniform vec3 origin;
+ uniform float phase;
+ varying vec2 coord;
+ void main(){
+   vec4 point=inverseCamera*vec4(coord*2.-1.,.5,1.);
+   vec3 ray=normalize(point.xyz/point.w-origin);
+   gl_FragColor=vec4(sky(ray,true,phase),160.);
+ }`
+}))
+skyQuad.frustumCulled=false
+skyQuad.renderOrder=10
+scene.add(skyQuad)
 const screen=new T.Scene(), lens=new T.Camera()
 screen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
   vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -1016,12 +1230,15 @@ screen.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
 })))
 let time=0,previous=0,playing=true,guided=true,mode='',dirty=true
 const sound=soundscape(()=>({time,playing:playing&&mode!=='edges'&&mode!=='model',close:mode==='wet'||mode==='rocks'}))
-let pixels=1250000
+let pixels=1280000,refine=false
 function resize(){
- const scale=Math.min(devicePixelRatio,Math.sqrt(pixels/(innerWidth*innerHeight)))
+ const limit=refine?2550000:pixels
+ const scale=Math.min(devicePixelRatio,Math.sqrt(limit/(innerWidth*innerHeight)))
  const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
  renderer.setSize(w,h,false)
- surface.setSize(w,h)
+ if(refine)still.setSize(w,h)
+ else{surface.setSize(w,h);prior.setSize(w,h)}
+ historyReady=false;uniforms.blendPrior.value=0
  uniforms.pixel.value.set(1/w,1/h)
  camera.aspect=w/h
  dirty=true
@@ -1041,6 +1258,11 @@ function view(next){
  orbit.maxPolarAngle=detail?1.93:wet?1.54:1.65
  if(detail){
    orbit.target.set(.76,2.43,1.91);camera.position.set(1.28,2.75,3.61)
+ }else if(mode==='jewel'){
+   orbit.minDistance=3.13;orbit.maxDistance=6.2
+   orbit.minAzimuthAngle=-.98;orbit.maxAzimuthAngle=.98
+   orbit.minPolarAngle=.86;orbit.maxPolarAngle=1.78
+   orbit.target.set(0,3.93,1.835);camera.position.set(.64,4.82,5.22)
  }else if(mode==='rocks'){
    orbit.minDistance=4.42;orbit.maxDistance=8
    orbit.minAzimuthAngle=.29;orbit.maxAzimuthAngle=.65
@@ -1059,13 +1281,18 @@ function render(now){
  requestAnimationFrame(render)
  if(document.hidden)return
  const moving=playing&&!uniforms.clay.value
+ if(refine!==(!moving||full)){
+   refine=!moving||full
+   resize()
+ }
  if(!moving&&!dirty)return
+ uniforms.blendPrior.value=Number(historyReady&&moving&&previous>0&&now-previous<100&&!refine)
  if(moving && previous && !full){
    if(++sampled===1)since=now
    if(sampled===32){
      // Only resize under sustained load. T and pauses keep their full detail.
-     if(now-since>1550 && pixels>600000){
-       pixels=Math.max(590000,pixels*.71)
+     if(now-since>1370 && pixels>670000){
+       pixels=Math.max(655000,Math.min(innerWidth*innerHeight*devicePixelRatio**2,pixels)*.81)
        resize()
      }
      sampled=0
@@ -1084,16 +1311,36 @@ function render(now){
    camera.position.set(radius*sin(a)+orbit.target.x,3.12+rise,radius*cos(a))
    camera.lookAt(orbit.target)
  }
+ if(mode==='jewel'){
+   // Track the mounted setting as the head rises and turns.
+   const angle=.16*sin(phase)+.036*sin(phase*2)
+   const lift=.115+.114*sin(phase*2)+.029*sin(phase*3)
+   camera.position.sub(orbit.target)
+   orbit.target.set(-1.835*sin(angle),3.82+lift,1.835*cos(angle))
+   camera.position.add(orbit.target)
+   camera.lookAt(orbit.target)
+ }
  const fov=mode==='edges'?32:mode==='wet'?21:30.4
  const fit=mode==='edges'?1:mode==='wet'?1.15:1.245
  camera.updateMatrixWorld()
  let slope=Math.tan(fov*PI/360)*max(1,fit/camera.aspect)
- if(mode!=='wet'&&mode!=='edges'&&mode!=='rocks')slope=frameSlope(camera,uniforms.phase.value,slope)
+ if(mode!=='wet'&&mode!=='edges'&&mode!=='rocks'&&mode!=='jewel')slope=frameSlope(camera,uniforms.phase.value,slope)
  camera.fov=T.MathUtils.radToDeg(2*Math.atan(slope))
  camera.updateProjectionMatrix()
+ uniforms.focus.value=camera.position.distanceTo(orbit.target)-1.6*step(6.5,14,camera.position.distanceTo(orbit.target))
  uniforms.inverseCamera.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
- renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,camera)
+ const buffer=refine?still:surface
+ uniforms.pixels.value=buffer.texture
+ uniforms.previousMap.value=prior.texture
+ renderer.setRenderTarget(buffer);renderer.clear();renderer.render(scene,camera)
  renderer.setRenderTarget(null);renderer.clear();renderer.render(screen,lens)
+ if(!refine){
+   uniforms.previousOrigin.value.copy(camera.position)
+   uniforms.previousView.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+   uniforms.previousPhase.value=phase
+   const swap=prior;prior=surface;surface=swap
+ }
+ historyReady=!refine
  canvas.dataset.time=time.toFixed(4)
 }
 orbit.addEventListener('start',()=>{guided=false})
@@ -1107,10 +1354,11 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyT')view('edges')
  if(e.code==='KeyM')view('model')
  if(e.code==='KeyR')view('rocks')
+ if(e.code==='KeyJ')view('jewel')
  if(e.code==='KeyW')view('wet')
  if(e.code==='Escape'){playing=true;view('')}
 })
 resize()
-view(location.hash==='#triangles'?'edges':location.hash==='#model'?'model':'')
+view(location.hash==='#jewel'?'jewel':location.hash==='#triangles'?'edges':location.hash==='#model'?'model':'')
 requestAnimationFrame(render)
 </script></body></html>

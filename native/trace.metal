@@ -113,13 +113,14 @@ float3 flame(ray line,float dist,float t,float jitter){
      float3 q=float3(p.x*5+i*33,log(1.25+max(y,-.125f)*3.3)*2.31,p.z*5.54);
      float3 a=q-float3(0,phase*6.2,0),b=q-float3(0,fract(phase+.5)*6.2,0);
      float d=mix(fb(a,4),fb(b,4),blend);
-     float value=(d-.46)*1.29+.312-length(p.xz)*1.43-y*.388;
+     float flicker=mix(noise(a*3.39+d),noise(b*3.39+d),blend);
+     float value=(d-.46)*1.31+.294-length(p.xz)*1.46-y*.364+.107*(flicker-.5);
      float density=smoothstep(.048,.141,value);
-     heat=max(heat,density*(1-.49*y));
+     heat=max(heat,density*(.76+.28*flicker-.47*y));
      amount+=density*stepSize/s;
      smoke+=smoothstep(.44,.69,d)*smoothstep(.4,1.,y)*stepSize/s;
    }
-   rgb+=float3(6.9,1.17*sq(heat),.169*sq(sq(heat)))*min(1.44f,amount*4.07)*heat+float3(.108,.029,.022)*smoke;
+   rgb+=float3(5.86,1.00*sq(heat),.151*sq(sq(heat)))*min(1.44f,amount*3.14)*heat+float3(.108,.029,.022)*smoke;
  }
  return rgb;
 }
@@ -153,7 +154,7 @@ float3 sky(float3 d,bool primary,float t){
  return c;
 }
 struct Material{float3 albedo,emission;float rough,metal;};
-Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
+Material material(int id,float3 p,thread float3& n,bool nearHit,float clock,float viewDist){
  float a=fb(p*3.1,4),b=noise(p*51),f=noise(p*163);
  float3 grain=float3(b,noise(p*51+31),noise(p*51+6))-.5;
  float3 pores=float3(f,noise(p*163+8),noise(p*163+21))-.5;
@@ -179,24 +180,28 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
    float heat=sq(t)*(.28+1.17*chips);
    m.emission=float3(7.5*heat,1.41*sq(heat),.189*heat*heat*heat)+float3(.44,.024,.002)*t;
    m.albedo=float3(.027,.022,.039)*(.4+a);
-   m.rough=.18+.34*smoothstep(.36,.67,k);
-   bump=bump*(.71-.49*t)+(float3(a,0,v)-float3(.5,0,.5))*.55;
+   m.rough=.193+.14*smoothstep(14.,33.,viewDist)+.34*smoothstep(.36,.67,k);
+   bump=bump*(.66-.44*t)*(1.-.76*smoothstep(10.,29.,viewDist))+(float3(a,0,v)-float3(.5,0,.5))*.55;
  }else if(id==1){
-   // Fine crossed lap marks and irregular planishing under a polished edge.
-   float grainA=noise(p*float3(32.,415.,86.));
-   float grainB=noise(p.yzx*float3(41.,295.,101.));
-   float cuts=smoothstep(.73,.97,max(grainA,grainB));
-   float pat=smoothstep(.53,.78,a+.12*b)*smoothstep(.29,.70,b+.07*f);
+   // Rolled gold with long polishing marks, softer tool marks at a distance
+   // and low-reflectance pits. Both colour and roughness follow the wear.
+   float grainA=noise(p*float3(28.,331.,81.));
+   float grainB=noise(p.yzx*float3(29.,265.,93.));
+   float fine=1.-smoothstep(2.7,8.,viewDist);
+   float cuts=smoothstep(.67,.91,max(grainA,grainB))*fine;
    float hammer=noise(p*22.+.19);
-   m.albedo=mix(float3(1.,.71,.29),float3(.23,.09,.033),pat*.84);
+   float pat=smoothstep(.51,.79,a+.13*b)*smoothstep(.29,.68,b+.07*f);
+   float pits=smoothstep(.71,.92,.71*b+.29*f)*smoothstep(.31,.61,a);
+   float castGold=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
+   pat=saturate(.9*pat+.66*pits)*(1.-.72*castGold);
+   m.albedo=mix(float3(1.,.71,.29),float3(.194,.068,.021),pat);
    m.metal=1.;
-   m.rough=.136+.132*hammer+.19*pat+.086*cuts+.047*grainA;
-   bump=bump*.145+float3(hammer-.5,grainA-.5,grainB-.5)*.032;
+   m.rough=.152+.129*hammer+.2*pat+.135*cuts+.047*(1.-fine)-.054*castGold;
+   bump=(grain*.059+pores*.035*fine+float3(hammer-.5,grainA-.5,grainB-.5)*float3(.041,.037*fine,.039*fine))*(1.+pat*1.5-.58*castGold);
  }else if(id==3){
-   float vein=fb(p*24.+9.,4);
-   m.albedo=float3(.109,.002,.006)*(.59+.71*vein);
-   m.rough=.095+.045*b+.024*f;
-   bump*=.045;
+   m.albedo=float3(.014,.00021,.0011);
+   m.rough=.082+.027*a+.013*b;
+   bump*=.012;
  }else if(id==4){
    m.emission=float3(6,1.025,.149)*(.68+a)*(.92+.17*sin(6*clock+p.y*6)+.11*sin(clock*11+p.y*12));bump*=.145;
  }else if(id==6){
@@ -243,38 +248,77 @@ Material material(int id,float3 p,thread float3& n,bool nearHit,float clock){
    float aeolian=noise(p*float3(22,104,22)+a*6);
    m.albedo*=.67+.54*aeolian+.26*f-.57*chips;
    m.rough+=.17*chips-.063*aeolian;
-   bump*=.56+damage*3.6+.96*smoothstep(.56,.77,a)+1.81*chips;
+   bump*=.46+damage*2.7+.81*smoothstep(.56,.77,a)+1.81*chips;
    if(nearHit){
      // Approximate the relief gradient of the flaked stone and eroded fissures.
      float3 u=normalize(cross(n,abs(n.y)>.97?float3(1,0,0):float3(0,1,0)));
      float3 v=cross(n,u);
      float3 dx=u*.004,dy=v*.004;
      float gx=noise((p+dx)*51)-noise((p-dx)*51),gy=noise((p+dy)*51)-noise((p-dy)*51);
-     bump+=(u*gx+v*gy)*(.27+.49*chips);
+     bump+=(u*gx+v*gy)*(.21+.42*chips);
      float3 ridge=u*(edge((w+dx)*.705)-edge((w-dx)*.705))+v*(edge((w+dy)*.705)-edge((w-dy)*.705));
      bump-=ridge*92*exp(-e*58);
    }
  }
- if(nearHit)n=normalize(n+bump);
+ if(nearHit){
+   if(id==0||id==2)bump*=1.-.45*smoothstep(4.,18.,viewDist);
+   n=normalize(n+bump);
+ }
  return m;
 }
-// Reflections from the bright rims of the sky and molten horizon.
-// Use the refracted view to move the red internal reflections across
-// each cut of the jewel as the camera travels around the head.
-float3 jewellery(int k,float3 p,float3 n,float3 v,Material m){
+// Two elongated light reflections. The polished dome sees the same
+// sky sources as the adjacent gold. No synthetic stripe on the horizon.
+float3 jewellery(int k,float3 p,float3 n,float3 v,Material m,float clock){
  float3 r=reflect(-v,n);
- float strip=exp(-sq((r.x+.52)*13.)-sq((r.y-.43)*2.2))*smoothstep(-.1,.5,r.z);
- float rim=exp(-sq((r.y-.045)*22.));
- float catchlight=exp(-sq((r.x-.71)*23.)-sq((r.y-.28)*5.1))*smoothstep(.04,.63,r.z);
- float3 cards=float3(1.,.94,.84)*(strip*1.41+catchlight*.8)+float3(.54,.19,.041)*rim;
- if(k==1)return m.albedo*cards*(1.-m.rough);
- float3 rayIn=refract(-v,n,.568);
- float3 interior=p+rayIn*.133;
- float depth=fb(interior*19.5,4);
- float red=powr(saturate(dot(rayIn,normalize(float3(.4,-.58,-.86)))),7.);
- float glint=powr(saturate(dot(r,normalize(float3(.69,-.61,.53)))),21.);
- float fire=.021+.72*red*depth+.53*glint+.19*sq(depth);
- return float3(fire,.006*fire,.036*fire)+cards*.39;
+ float face=smoothstep(.03,.68,r.z);
+ float sharp=1./(.085+sq(m.rough)*.97);
+ float card=exp(-sq((r.x+.51+.09*r.y)*sharp)-sq((r.y-.46)*4.17))*face;
+ float slit=exp(-sq((r.x-.74)*sharp*2.)-sq((r.y-.23)*7.9))*face;
+ float3 lights=float3(1.,.94,.88)*card+float3(1.,.64,.37)*slit*.73;
+ if(k==1){
+   float broad=exp(-sq((r.x+.38)*2.67)-sq((r.y-.41)*1.96))*face;
+   float fire=exp(-sq((r.y+.46)*3.1))*(.37+.63*noise(r*4.+p+.28*sin(clock*2.)));
+   float molten=step(1.45,p.z)*step(abs(p.x),1.48)*(1.-smoothstep(2.56,2.74,p.y));
+   float horizon=exp(-sq((r.y+.28)*1.87))*molten;
+   return m.albedo*(float3(.54,.29,.057)*horizon+lights*1.74+float3(.34,.32,.36)*broad+float3(.41,.132,.035)*fire)*(1.-m.rough);
+ }
+ // Corundum. Trace a refracted chord to an ellipsoidal back on the
+ // center stone, with a unit sphere approximation for small settings.
+ float3 rayIn=refract(-v,n,1./1.76);
+ float3 inward=rayIn;
+ inward.xz=turn(inward.xz,-yaw(clock));
+ float3 ctr=float3(0.,3.94825,1.83483);
+ float3 delta=p-ctr;
+ float size=.046;
+ float chord=-2.*dot(rayIn,n);
+ float3 back=normalize(n+rayIn*chord);
+ if(abs(p.x)<.21 && length(delta)<.38){
+   float3 radii=float3(.199,.336,.148);
+   float3 pos=delta,dir=inward;
+   pos.yz=turn(delta.yz,.304)/radii.yz;pos.x/=radii.x;
+   dir.yz=turn(inward.yz,.304);dir/=radii;
+   float travel=-2.*dot(pos,dir)/dot(dir,dir);
+   back=normalize((pos+dir*travel)/radii);
+   back.yz=turn(back.yz,-.304);
+   back.xz=turn(back.xz,yaw(clock));
+   size=.148;
+   chord=travel/size;
+ }
+ float3 inside=p+inward*size*chord*.77;
+ float cloud=fb(inside*30.+.35,4);
+ float silk=smoothstep(.59,.84,noise(inside*float3(64.,304.,71.)+cloud*1.92));
+ float nv=saturate(dot(n,v));
+ float3 reflected=reflect(rayIn,back);
+ float3 key=normalize(float3(-.65,.81,.89));
+ float caustic=saturate(dot(reflected,key));
+ float arc=exp(-sq((caustic-.88)*12.));
+ float base=exp(-sq((n.y+.46)*3.7)-sq((n.x-.31)*1.79));
+ float optical=abs(chord)*(.74+.43*cloud);
+ float3 beer=exp(-float3(.89,4.38,3.36)*optical);
+ float focus=.114+.68*sq(caustic)+1.26*arc+2.95*base;
+ float seat=smoothstep(.01,.57,nv);
+ float3 ruby=beer*focus*seat*(.27+1.09*cloud+.27*silk);
+ return ruby+float3(.008,.00019,.00067)+lights*.91;
 }
 // Recover the exact interpolation triangle under each point, including
 // the widely spaced grid cells near the distant basalt outcrops.
@@ -373,7 +417,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
        env*=.6+.85*noise(origin*1.27+sin(clock));
        if(wetReturn>.02){
         float3 waterN=float3(0,1,0);
-        Material reflected=material(5,origin,waterN,false,clock);
+        Material reflected=material(5,origin,waterN,false,clock,0.);
         env=mix(env,float3(.075,.032,.03)+min(reflected.emission,float3(4.3)),.87*wetReturn);
        }
      }
@@ -392,9 +436,9 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    float3 uv=p;
    if(id<5&&a.n.w==0){uv.xz=turn(p.xz,-yaw(clock));uv.y-=lift(clock);}
    float3 smoothNormal=n;
-   auto mat=material(id,uv,n,bounce==0,clock);
+   auto mat=material(id,uv,n,bounce==0,clock,q.distance);
    if(!bounce&&id==6&&length(p.xz)>19.)detailStone(uv,q.distance,n,mat);
-   if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat);
+   if(!bounce&&(id==1||id==3))sum+=jewellery(id,uv,n,V,mat,clock);
    float wet=0;
    if(!bounce&&(id==0||id==2||id==6)&&p.y<.73)
      sum+=waterline(uv,p,smoothNormal,n,mat,clock,sea,side,id==6,wet);
@@ -427,7 +471,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
    }
    sum+=through*mat.emission;
    if(id==4)break;
-   float3 f0=mix(float3(.044+.063*wet),mat.albedo,mat.metal);
+   float3 f0=id==3?float3(.076):mix(float3(.044+.063*wet),mat.albedo,mat.metal);
    float3 kd=(1-mat.metal)*mat.albedo;
    float nv=max(.001f,dot(n,V)),a2=sq(sq(mat.rough));
    if(quick)a2=max(a2,mat.metal>.5?.013f:id==3?.006f:.046f-.044f*wet);
@@ -438,7 +482,10 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
      float3 axis=l?normalize(float3(-.76,.94,.78)):normalize(sun);
      float3 power=l?float3(2.56,2.18,2.18):float3(7.42,2.46,.638);
      float3 L=frame(axis,polar(rnd(rng)*2*PI,1-rnd(rng)*(l?.091:.00053)));
-     if(quick)L=axis;
+     // Integrate the finite softbox lobe analytically on polished
+     // stones. An individual random key sample would produce fireflies.
+     bool polish=l==1&&(id==1||id==3);
+     if(quick||polish)L=axis;
      float nl=dot(n,L);
      if(nl<.0001||dot(ng,L)<0)continue;
      ray shadow(start,L,.0001,240.f);
@@ -448,7 +495,8 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
      if(blocked.type!=intersection_type::none)continue;
      float3 H=normalize(L+V);
      float nh=saturate(dot(n,H));
-     float D=a2/(PI*sq(nh*nh*(a2-1)+1));
+     float variance=polish?max(a2,id==3?.029f:.041f):a2;
+     float D=variance/(PI*sq(nh*nh*(variance-1)+1));
      float3 F=fresnel(f0,dot(H,L));
      float3 spec=F*(D*smith(nv,a2)*smith(nl,a2)/(4*nv));
      sum+=through*power*((1-F)*kd*(nl/PI)+min(spec,float3(4)));
@@ -466,7 +514,7 @@ float3 path(ray r,primitive_acceleration_structure scene,device const Vertex* ve
      r=ray(start,L,.0001f,240.f);
      continue;
    }
-   float prob=mat.metal?1.f:clamp(.22+.39*wet+.66*powr(1-saturate(nv),4.f),.22f,.92f);
+   float prob=mat.metal?1.f:id==3?.88f:clamp(.22+.39*wet+.66*powr(1-saturate(nv),4.f),.22f,.92f);
    float u=rnd(rng),phi=rnd(rng)*2*PI;
    float3 L;
    if(rnd(rng)<prob){

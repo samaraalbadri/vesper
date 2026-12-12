@@ -35,3 +35,21 @@ for(let group of components.slice(0,22)){
 }
 for(let n of nodes)if(n.i<20)console.log(n.i,n.links.slice(0,9))
 if(components.length!==1)process.exitCode=1
+
+// Check the individual settings, since a connected assembly alone cannot
+// distinguish a stone seated in metal from one cutting through its neighbor.
+const stones=nodes.filter(n=>n.id===3)
+for(const n of stones){
+ const touching=n.links.map(i=>nodes[i])
+ if(!touching.some(o=>o.id===1)||touching.some(o=>o.id===0||o.id===3))
+   throw Error('Invalid gem contacts at '+n.i+': '+n.links)
+}
+const center=stones.find(n=>n.box.getSize(new T.Vector3()).y>.6)
+const tips=center.links.filter(i=>{
+ const part=head.children[i]
+ return part.geometry.isBufferGeometry&&part.geometry.type==='SphereGeometry'&&Math.abs(part.scale.x-.018)<.0001
+})
+if(tips.length!==6)throw Error('Missing claw contact')
+const tears=nodes.filter(n=>head.children[n.i].name==='tear')
+if(tears.length!==6||tears.some(n=>!n.links.includes(0)||!n.links.some(i=>nodes[i].id===1)))throw Error('Tear missing cheek or gold lid contact')
+console.log('Seated stones',stones.length,'claw contacts',tips.length,'gold paths on skin',tears.length)

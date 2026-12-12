@@ -53,10 +53,19 @@ export function sculpt(preview=false){
    parent.add(o);return o
  }
  function ball(id,p,x,y=x,z=x,r){
-   const o=add(new T.SphereGeometry(1,max(x,y,z)>.12?(preview?28:52):(preview?9:16),max(x,y,z)>.12?(preview?16:32):(preview?6:10)),id,p,r);o.scale.set(x,y,z);return o
+   // Give every polished stone enough rings for a smooth moving highlight.
+   // The width of tiny garnets is far more visible than that of distant sparks.
+   const radius=max(x,y,z), jewel=id===3,hero=jewel&&radius>.3
+   const steps=hero?(preview?104:160):jewel?
+      (radius>.18?(preview?64:108):radius>.06?(preview?36:62):(preview?20:30)):
+      radius>.12?(preview?40:68):radius>.041?(preview?22:32):(preview?14:20)
+   const o=add(new T.SphereGeometry(1,steps,Math.ceil(steps*.59)),id,p,r)
+   o.scale.set(x,y,z)
+   return o
  }
  function ring(id,p,R,r,s=1,rot){
-   const o=add(new T.TorusGeometry(R,r,preview?8:12,Math.max(32,Math.ceil(124*R))),id,p,rot);o.scale.y=s;return o
+   const o=add(new T.TorusGeometry(R,r,preview?22:34,max(preview?112:164,Math.ceil(158*R))),id,p,rot)
+   o.scale.y=s;return o
  }
  function surface(id,n,m,fn,loop=true){
    const g=new T.BufferGeometry(),verts=[],ix=[]
@@ -68,7 +77,8 @@ export function sculpt(preview=false){
    g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(ix);g.computeVertexNormals();return add(g,id)
  }
  function wire(id,n,fn,r,rad=8){
-   if(preview){rad=Math.min(rad,7);n=Math.max(10,Math.ceil(n*.66))}
+   if(preview){rad=Math.min(rad,n>=80?12:8);n=Math.max(12,Math.ceil(n*.83))}
+   else if(n>=80)rad=max(14,rad)
    const line=new T.CatmullRomCurve3(Array.from({length:n+1},(_,i)=>fn(i/n)))
    const frame=line.computeFrenetFrames(n,false)
    const pts=line.getSpacedPoints(n)
@@ -78,26 +88,59 @@ export function sculpt(preview=false){
      return pts[i].clone().addScaledVector(frame.normals[i],cos(tau*u)*w).addScaledVector(frame.binormals[i],sin(tau*u)*w)
    })
  }
- surface(0,preview?380:848,preview?310:680,(u,v)=>{
+ const skinCols=preview?406:848,skinRows=preview?344:680
+ const skin=surface(0,skinCols,skinRows,(u,v)=>{
    const y=-3.05+6.28*v,a=tau*u,c=cos(a),x=sin(a)*profile(y,widths),b=profile(y,backs),f=profile(y,fronts)
    let z=c>0&&v>0&&v<1?face(x,y):(f+b)*.5+(f-b)*.5*c
    const deep=.0045*noise(x*16,y*16,z*16)+.013*noise(x*5,y*5,z*5)
    const d=(deep-.043*step(.44,.86,noise(x*3,y*3,z*3)))*(.47+.73*step(.8,1.7,abs(x)))
    return V(x*(1+d*.43),y,z*(1+d*.45))
  })
- function onFace(x,y,lift){return V(x,y,face(x,y)+lift)}
+ // Sample the actual sculpt triangles under a surface detail, including the
+ // eroded heights. Row x coordinates stay monotone on the front of the face.
+ const pos=skin.geometry.attributes.position
+ function skinAt(x,y){
+   const row=(y+3.05)*skinRows/6.28,j=Math.floor(row),f=row-j
+   const i=(r,k)=>r*skinCols+(k+skinCols)%skinCols
+   const lerp=(a,b)=>a+(b-a)*f
+   const slice=k=>lerp(pos.getX(i(j,k)),pos.getX(i(j+1,k)))
+   let lo=-Math.floor(skinCols/4),hi=-lo
+   while(hi-lo>1){const mid=(lo+hi)>>1;if(slice(mid)<x)lo=mid;else hi=mid}
+   const a=i(j,lo),b=i(j,hi),c=i(j+1,lo),d=i(j+1,hi)
+   const diagonal=lerp(pos.getX(b),pos.getX(c))
+   const slope=(u,v)=>(pos.getZ(u)-pos.getZ(v))/(pos.getX(u)-pos.getX(v))
+   return lerp(pos.getZ(b),pos.getZ(c))+(x-diagonal)*(x<diagonal?slope(b,a):slope(d,c))
+ }
+ function onFace(x,y,lift){return V(x,y,skinAt(x,y)+lift)}
  for(const s of [-1,1]){
    wire(2,80,t=>{let x=.295+t*1.237;return onFace(s*x,lid(x)-.003,.014)},t=>.042*pow(sin(t*PI),.65),12)
    wire(1,88,t=>{let x=.322+t*1.31;return onFace(s*x,lid(x)+.044,.013)},t=>.022*sin(PI*t)**.67)
    wire(2,90,t=>onFace(s*(.276+t*1.336),.585+.237*sin(PI*t*.958)-.045*t,.016),t=>.074*pow(sin(PI*t),.55)*(1.25-t*.75),12)
    wire(1,90,t=>onFace(s*(.29+t*1.34),.628+.249*sin(PI*t*.958)-.052*t,.026),t=>.018*sin(PI*t))
-   // Tapered, inlaid tracks descend from each closed eye.
+   // Elliptical gold rivulets run along the skin and pool at rounded tips.
+   // The lower back of the cross section is continuously embedded in stone.
    for(let j=0;j<3;j++){
-    const x=.984+.122*j
-    wire(j===1?4:1,148,t=>{
-      let y=lid(x)+.044-t*[1.08,1.90,.726][j],a=x+.052*sin(t*3.1)+.012*sin(12*t)
-      return onFace(s*a,y,.014+.034*bell((y-lid(x))/.034))
-    },t=>[.018,.021,.012][j]*(.63+.38*cos(t*PI)+.77*bell((t-.963)/.035)))
+     const x=.984+.122*j,len=[1.08,1.9,.726][j],size=[.018,.028,.012][j]
+     const offset=s*.68+j*1.357
+     surface(1,preview?24:36,preview?154:265,(u,v)=>{
+       const t=1-(1-v)**1.36
+       const y=lid(x)+.048-t*len
+       const tipLength=1.42*size/len
+       const hTip=(1-t)/tipLength
+       const fullTip=hTip<1?sqrt(max(0,1-sq(1-hTip))):bell((hTip-1)/1.36)
+       const wobble=.047*sin(t*3.1)+.016*sin(t*10+offset)+.004*sin(t*31+offset)
+       const path=s*(x+wobble*step(0,.11,t))
+       const swell=.74+.18*cos(t*6)+.18*sin(13*t+offset)+.085*cos(36*t+offset)
+       const w=size*((swell+.62*bell(t/.12))*step(.8,2.39,hTip)+1.42*fullTip)*sqrt(saturate(t/.019))
+       const a=tau*u,X=path+w*sin(a)
+       const h=lid(x)-y
+       // Bridge the carved eyelid groove before flowing over the cheek.
+       const mount=skinAt(X,lid(x)+.042)+.011
+       const support=skinAt(X,y)
+       const bridge=(1-step(.009,.073,h))*max(0,mount-support)
+       const z=support+.001+.27*w+.84*w*cos(a)+bridge*(.58+.42*cos(a))
+       return V(X,y,z)
+     }).name="tear"
    }
  }
  // Cap of fluted dark stone embracing the rear of the head.
@@ -116,17 +159,22 @@ export function sculpt(preview=false){
    const a=i*tau/56, L=(i%2===0?1.58:.85)+.25*cos(a*8)+.55*max(0,cos(a))**4
    const place=(d,r,z)=>polar(a+d,r,z)
    // Folded lancets with a raised spine, rolled borders and openwork loops.
-   surface(i%2?1:2,preview?10:22,36,(u,t)=>{
+   surface(i%2?1:2,preview?18:34,preview?42:64,(u,t)=>{
      const b=tau*u,w=sin(PI*t)**.68*(1.29-.91*t)
      return place(.046*w*sin(b),2.62+t*(L+.83),.055+.112*cos(b)*w+.148*t*t+.014*w*cos(6*b)*sin(PI*t))
    })
    for(let s of [-1,1]){
     wire(1,28,t=>place(s*.047*sin(t*PI)**.68*(1.29-.91*t),2.62+(L+.83)*t,.061+.148*t*t),t=>.024*(1-.83*t))
-    wire(1,26,t=>place(s*.054*sin(t*PI)**.85,2.664+.791*t,.183+.036*sin(t*PI)),.017)
+    wire(1,26,t=>place(s*.054*sin(t*PI)**.85,2.664+1.11*t,.183+.036*sin(t*PI)),.017)
    }
    wire(1,24,t=>place(0,2.65+(L+.794)*t,.061+.115*sin(PI*t)**.68*(1.29-.91*t)+.15*t*t),t=>.032*(1-t*.9))
-   ball(1,place(0,3.12,.203),.113,.154,.058,[0,0,-a])
-   ball(i%4?3:1,place(0,3.12,.24),.082,.126,.059,[0,0,-a])
+   ball(1,place(0,3.415,.185),.113,.154,.077,[0,0,-a])
+   ball(i%4?3:1,place(0,3.415,.252),.082,.126,.066,[0,0,-a])
+   // A continuous fine bezel around each of the smaller inset stones.
+   surface(1,preview?38:68,preview?9:14,(u,t)=>{
+     const R=.009*cos(tau*t)
+     return place((.081+R)*sin(tau*u)/3.415,3.415+(.124+R)*cos(tau*u),.258+.009*sin(tau*t))
+   })
    ball(1,place(PI/56,3.405,.001),.055)
  }
  for(let s of [-1,1]){
@@ -136,26 +184,35 @@ export function sculpt(preview=false){
    for(let j=-1;j<=1;j++){
     wire(j===0?2:1,130,t=>rail(t).add(V(0,j*.082,0)),j===0?.072:.034,16)
    }
-   for(let i=4;i<=24;i++){
-    const t=i/25
-    ball(1,rail(t).add(V(0,0,.061)),i%4?.032:.052)
+   // Terminate the rolled rails inside a curved ferrule on either
+   // shoulder of the raised oval. Gather the three strands underneath.
+   const shoulder=rail(.177)
+   ball(1,shoulder.clone().add(V(0,0,.019)),.049,.126,.091)
+   ball(1,shoulder.clone().add(V(.012*s,-.087,.038)),.045,.043,.055)
+   for(let i=6;i<=24;i++){
+    const t=(i-.37)/24.6
+    ball(1,rail(t).add(V(0,0,.085+.045*t**4)),i===24?.03:i%4?.028:.039)
    }
    for(let j=0;j<3;j++){
      const cord=t=>{
-       const base=rail(.127+.873*t)
+       const base=rail(.182+.818*t)
        const sag=sin(PI*t)
-       return base.add(V(0,-.056-(.226+.122*j)*sag,.066*sag+.018*j*sag+.006))
+       return base.add(V(0,-.056-(.226+.138*j)*sag,.066*sag+.018*j*sag+.006+.038*(1-step(0,.143,t))))
      }
      wire(1,84,cord,.013)
-     for(let i=1;i<24;i++){
+     for(let i=2;i<23;i++){
         const spread=sin(PI*i/24)
-        const r=min(i%4?.018:.036,.041*spread)
-        ball((i%4||!j)?1:3,cord(i/24),r,r*1.36,r)
+        const r=min(i%4?.016:.032,.055*spread)
+        ball((i%4||!j)?1:3,cord(i/24),r,r*1.22,r)
      }
    }
    const socket=rail(1)
-   ball(1,socket.clone().add(V(-s*.054,0,-.087)),.175,.173,.27,[0,.69*s,0])
-   ball(3,socket.clone().add(V(s*.131,0,.113)),.089,.109,.079,[0,.69*s,0])
+   // Mount the end stone and its rolled seat on the same outward axis.
+   const axis=[0,.81*s,0], along=(d)=>socket.clone().add(V(s*sin(.81)*d,0,cos(.81)*d))
+   ball(1,along(-.091),.159,.165,.25,axis)
+   ball(2,along(.122),.118,.137,.05,axis)
+   ring(1,along(.159),.091,.013,1.218,axis)
+   ball(3,along(.16),.09,.109,.079,axis)
    // Temple shields and hanging strings of metal and garnet.
    ball(2,V(s*2.099,-.072,-.14),.314,.962,1.05)
    // Recessed metal carrier behind the fine outer wires.
@@ -172,67 +229,67 @@ export function sculpt(preview=false){
     let dir=V(.012*s,-.954,-.30),len=.742-.094*abs(j)
     const bead=t=>p.clone().addScaledVector(dir,t*len)
     wire(1,28,bead,.016)
-    for(let k=0;k<7;k++)ball(k%3?1:3,bead(k/7),.024+(k%3?0:.021))
-    ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1.11),.052,.096,.052,[.304,0,0])
+    for(let k=1;k<6;k++)ball(k===3?3:1,bead(k/7),k===3?.041:min(.024,len*.054))
+    ball(1,bead(1),.055,.072,.055,[.304,0,0]);ball(3,bead(1+.102/len),.052,.096,.052,[.304,0,0])
    }
  }
+ // Raised oval plinth beds into the brow. The braid and rolled edges
+ // have clearance over the ridge of the nose even at their lowest point.
+ surface(2,preview?96:156,36,(u,t)=>{
+   const k=sqrt(1-(2*t-1)**6)
+   return V(.31*k*sin(tau*u),1.428+.501*k*cos(tau*u),2.027+.269*t)
+ })
+ const mount=head.children.length
  // A chased bezel and recessed support keep the small beads seated.
  for(let j=0;j<2;j++)ring(1,V(0,1.428,2.18),.234+.069*j,.029,1.64)
  ball(1,V(0,1.428,2.15),.232,.398,.13)
  ring(2,V(0,1.428,2.155),.267,.049,1.63)
  ring(1,V(0,1.428,2.238),.203,.016,1.69)
- // An oval cut with a flat table, staggered facets and recessed pavilion.
- const facets=[],indices=[],sectors=20
- const tiers=[[.001,-.095],[.985,-.018],[1,0],[.982,.018],[.82,.076],[.60,.108],[.51,.116],[.001,.116]]
- const cut=(j,k)=>{
-   const [r,z]=tiers[j],a=tau*(k+(j===4?.5:0))/sectors
-   return V(.196*r*sin(a),1.428+.331*r*cos(a),2.247+z)
- }
- function facet(a,b,c){
-   for(const p of [a,b,c]){indices.push(indices.length);facets.push(...p.toArray())}
- }
- for(let j=0;j<tiers.length-1;j++)for(let k=0;k<sectors;k++){
-   const a=cut(j,k),b=cut(j,k+1),c=cut(j+1,k),d=cut(j+1,k+1)
-   facet(a,c,b);facet(b,c,d)
- }
- for(const j of [0,tiers.length-1])for(let k=0;k<sectors;k++)
-    facet(cut(j,k),cut(j,k+1),V(0,1.428,2.247+tiers[j][1]))
- const gem=new T.BufferGeometry()
- gem.setAttribute('position',new T.Float32BufferAttribute(facets,3))
- gem.setIndex(indices);gem.computeVertexNormals()
- add(gem,3)
+ // Oval cabochon. The uninterrupted polished dome seats inside the
+ // rolled bezel. The matching optical model is in the gemstone shader.
+ ball(3,V(0,1.428,2.244),.199,.336,.148)
  // The six gold claws turn over the girdle, each tied into the back plate.
  for(let i=0;i<6;i++){
    const a=tau*(i+.5)/6
-   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.128*sin(1.46*t))
+   const claw=t=>V((.238-.066*t**2)*sin(a),1.428+(.39-.098*t**2)*cos(a),2.186+.135*sin(1.46*t))
    wire(1,15,claw,t=>.018+.004*sin(PI*t),10)
    ball(1,claw(1),.018)
  }
- for(let j=0;j<2;j++)wire(1,288,t=>{
+ for(let j=0;j<2;j++)wire(1,476,t=>{
    const a=t*tau,b=a*38+j*PI
    return V((.303+.009*cos(b))*sin(a),1.428+(.499+.009*cos(b))*cos(a),2.207+.008*sin(b))
  },.007)
- for(let i=0;i<30;i++)ball(1,V(.273*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.193),i%5?.021:.044)
- wire(1,10,t=>V(0,.848+t*.27,2.196),.023)
- // A small polished pear with a rolled collar below the central ruby.
- surface(1,preview?24:48,28,(u,t)=>{
-   const a=tau*u,r=.055*sin(PI*t)**.63*(1.32-.79*t)*(1+.049*cos(9*a))
-   return V(r*sin(a),.766+.202*t,2.225+r*cos(a))
+ for(let i=0;i<30;i++)ball(1,V(.27*sin(i*tau/30),1.428+.441*cos(i*tau/30),2.211),i%5?.019:.034)
+ // Roll the front lip directly into the neck of the drop. One continuous
+ // section from foot to socket, so the rim can never float across the pear.
+ wire(1,18,t=>V(0,.939+t*.157,2.216-.031*t),.022,14)
+ surface(1,preview?56:88,preview?68:108,(u,t)=>{
+   const a=tau*u,y=.769+.225*t
+   const ridge=bell((y-.959)/.008)
+   const taper=sin(PI*t)**.58
+   const r=.055*taper*(1.29-.83*t)*(1+.025*cos(9*a))+.009*ridge
+   return V(r*sin(a),y,2.225+r*cos(a)+.006*ridge*(.5+.5*cos(a)))
  })
- ring(1,V(0,.929,2.225),.044,.009,1,[PI/2,0,0])
+ for(const part of head.children.slice(mount))part.position.z+=.127
  // Catenaries between alternate spines. Stagger the beads against each nested arc.
  for(let i=-16;i<16;i+=2){
   const angle=i*tau/56
   for(let j=0;j<2;j++){
-   const z=.16+j*.026
+   const z=.357+j*.061
    const arc=t=>{
      let a=angle+tau/28*t
-     return polar(a,3.95+.39*cos(a*8)*.46+.45*max(0,cos(a))**4+.32*j-(.343+.106*j)*4*t*(1-t),z+.044*sin(PI*t))
+     return polar(a,4.11+.39*cos(a*8)*.46+.45*max(0,cos(a))**4+.32*j-(.343+.106*j)*4*t*(1-t),z+.044*sin(PI*t))
    }
    wire(1,26,arc,.011)
-   for(let k=0;k<14;k++)ball(k%4?1:3,arc(k/14),k%4?.016:.032)
-   ball(1,arc(0),.069,.072,.17)
-   if(i===14)ball(1,arc(1),.069,.072,.17)
+   for(let k=1;k<14;k++)ball(k%4?1:3,arc(k/14),k%4?.016:.032)
+   function fasten(t){
+     const p=arc(t)
+     const heel=Z+.083
+     wire(1,16,u=>V(p.x,p.y,heel+(p.z-heel)*u),.027,12)
+     ball(1,p,.045,.045,.041)
+   }
+   fasten(0)
+   if(i===14)fasten(1)
   }
  }
  parent=scene

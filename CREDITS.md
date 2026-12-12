@@ -50,3 +50,11 @@ The scene uses four [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Fr
 - [Down Memory Lane, Trademark Antiques](https://au.pinterest.com/pin/725924033699083351/). Small rounded pearls remain legible against a recessed setting with fine bordering wire. The brow has an inset channel under the granules and a two-strand gold edge.
 - [Van Cleef & Arpels, Fontaine aux Oiseaux](https://au.pinterest.com/pin/737042295282231450/). An intricate gold surface sits above dark stepped rings. The brow and temple hardware use that light-to-dark separation.
 - The original studies of the layered lava ledges and rock contact remain the references for the outcrops. Erosion changes the silhouette, and the shader tracks the local moving water height on the fixed rock surfaces.
+
+## Cabochons and rolled gold
+
+The individual stills below were viewed through the [Pinterest vintage brooch collection](https://au.pinterest.com/ideas/vintage-brooches/896929263260/). Pinterest supplied collection-specific pin identifiers, which may expire. They were visual studies only. No pixels or model data from the references enter the scene.
+
+- [Brooches on blue cloth](https://au.pinterest.com/pin/e1_AfqPShyPy08kMP5gPw7KAwVLivqyJ1qAKAqOrN7vD5ZVtH3wQxEp/) carries a jewellerymag.ru watermark. The red stone has a dark rim and a bright return low in its body. That contrast informed the absorption and light return inside the center oval.
+- [Polished gemstone collection](https://au.pinterest.com/pin/e1_AfqPShxX11De2q192Yh-6k65xRT4AVZvZ4iFWSKPv6XJvKCFyA/) shows short reflected windows on curved stones. The domes use narrow light reflections with rounded falloff. No original creator was visible.
+- [Antique oval setting](https://au.pinterest.com/pin/e1_AfqPShxQ2nuGq-lcdDoYWM57OlChz9k_IunmYIi7j0PZg8D2rwv9/) shows bright rolled gold beside darker recesses. The sockets and pear use continuous lips, with fine polishing marks and duller pits on the metal. No original creator was visible.

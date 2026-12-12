@@ -35,12 +35,20 @@ let edges,detail=false,renderer,geometry,clay=false,seq=0,dirty=false,busy=false
 const bounds=new Float32Array(await (await fetch('/bounds')).arrayBuffer())
 // Only a deliberate zoom may crop the monument. Compute the field needed at
 // home distance for this orientation, retaining the user's dolly offset.
-let time=0,playing=true,guided=true,last=0,cap=1024,pending,macro=false
+let time=0,playing=true,guided=true,last=0,cap=1024,pending,macro=false,jewel=false
 const sound=soundscape(()=>({time,playing:playing&&!clay,close:macro}))
 const eye=new THREE.PerspectiveCamera()
 function fit(){
- eye.copy(camera)
  const phase=time*Math.PI/8
+ if(jewel){
+   const angle=.16*Math.sin(phase)+.036*Math.sin(phase*2)
+   const lift=.115+.114*Math.sin(phase*2)+.029*Math.sin(phase*3)
+   camera.position.sub(orbit.target)
+   orbit.target.set(-1.835*Math.sin(angle),3.82+lift,1.835*Math.cos(angle))
+   camera.position.add(orbit.target)
+   camera.lookAt(orbit.target)
+ }
+ eye.copy(camera)
  if(guided){
    const pos=eye.position.sub(orbit.target)
    pos.applyAxisAngle(new THREE.Vector3(0,1,0),.275*Math.sin(phase))
@@ -51,6 +59,11 @@ function fit(){
  }
  eye.updateMatrixWorld()
  if(detail){eye.fov=32;eye.updateProjectionMatrix();return}
+ if(jewel){
+   eye.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(30.4*Math.PI/360)*Math.max(1,1.245/eye.aspect)))
+   eye.updateProjectionMatrix()
+   return
+ }
  if(macro){
    eye.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(21*Math.PI/360)*Math.max(1,1.15/eye.aspect)))
    eye.updateProjectionMatrix()
@@ -76,13 +89,13 @@ function fit(){
 }
 function resize(){
  camera.aspect=innerWidth/innerHeight
- orbit.target.x=detail?.76:macro||camera.aspect<1.15?0:-.34;camera.lookAt(orbit.target)
+ if(!jewel)orbit.target.x=detail?.76:macro||camera.aspect<1.15?0:-.34;camera.lookAt(orbit.target)
  camera.updateProjectionMatrix()
  renderer?.setSize(innerWidth,innerHeight,false)
  changed()
 }
 function reset(){
- time=0;guided=true;last=0;macro=false;detail=false;orbit.minPolarAngle=.055;orbit.maxDistance=19.6;sound.sync(true);orbit.minAzimuthAngle=-Infinity;orbit.maxAzimuthAngle=Infinity;orbit.minDistance=8.8;orbit.maxPolarAngle=Math.PI/2+.092
+ time=0;guided=true;last=0;macro=false;jewel=false;detail=false;orbit.minPolarAngle=.055;orbit.maxDistance=19.6;sound.sync(true);orbit.minAzimuthAngle=-Infinity;orbit.maxAzimuthAngle=Infinity;orbit.minDistance=8.8;orbit.maxPolarAngle=Math.PI/2+.092
  camera.position.set(7.2,4.15,16.3)
  orbit.target.set(camera.aspect<1.15?0:-.34,3.12,0)
  orbit.update()
@@ -200,6 +213,16 @@ document.addEventListener('visibilitychange',()=>{sound.sync();if(!document.hidd
 window.addEventListener('keydown',async e=>{
  if(e.repeat)return
  if(e.code==='Space'&&!clay){e.preventDefault();playing=!playing;last=0;changed()}
+ if(e.code==='KeyJ'){
+   if(jewel){reset();return}
+   clay=detail=guided=macro=false;jewel=true
+   camera.position.set(.64,4.82,5.22);orbit.target.set(0,3.93,1.835)
+   orbit.minDistance=3.13;orbit.maxDistance=6.2
+   orbit.minAzimuthAngle=-.98;orbit.maxAzimuthAngle=.98
+   orbit.minPolarAngle=.86;orbit.maxPolarAngle=1.78
+   orbit.update();changed();return
+ }
+ if(jewel&&['KeyT','KeyW','KeyM'].includes(e.code))reset()
  if(e.code==='KeyT'){
    if(detail){clay=false;playing=true;reset();return}
    detail=clay=true;macro=guided=playing=false

@@ -1,6 +1,26 @@
 # Vesper verification
 
-## Release review
+## Polished crown and gold trails
+
+An independent Dream Loop review scored the rendered composition **9.0/10** against the approved Vesper target. Composition earned 2.8/3, lighting 2.65/3, materials 2.7/3 and details 0.85/1. This is a subjective visual comparison of sampled frames, including front, side, rear, overhead and macro views. It does not measure motion or certify photorealism.
+
+The first pass earned 8.7/10. After that review the brow gained curved end fittings, the temple bead row reached farther and the gold trails acquired rounder tips. In the new samples the front collar, ruby rims, chains and rails look continuous. At very high magnification, small beads and twisted trim still show a little faceting. The lava is brighter than the target and the gold trails are thicker.
+
+The live page builds 2,368,718 triangles. The high detail option and Metal export use 6,917,756. In both versions the mesh contact graph joins 1,715 mounted parts. All 191 red stones touch metal. No pair of red stones crossed and none intersected the face mesh. The six center claw tips touch the ruby. All six gold trails meet both the lid trim and the cheek. A shared rigid transform preserves these relationships through the loop. The tests distinguish selected intentional contacts and cannot exclude every possible overlap.
+
+At 384 sample times in each mesh, 14 pendants cleared the animated waves by at least 7.2 cm. The lowest point of each of 414 large basalt columns remained at least 1.13 m below the conservative trough bound. Framing checks include four aspect ratios, 360 orbit poses, 288 wide frames from the film and the jewelry camera at the closest zoom. The dedicated detail views and the two close shots in the film deliberately fill the frame with a portion of the sculpture.
+
+Run the checks from the repository root after npm ci.
+
+```sh
+make all
+node contacts.mjs --live
+node contacts.mjs
+node motion-check.mjs
+node framing-check.mjs
+```
+
+## Earlier shoreline release
 
 Two independent Dream Loop reviewers scored the refined release **8.6 and 8.3 out of 10**. The conservative score is **8.3**. Both saw a solid shoreline with the water rising around the rocks. The nearest boulder retains one angular edge at low water and thin gold edges can show stair-stepping. Reviewers saw the crown, bead strings and ruby prongs connected in the sampled views. Their visual review used stills, including the front, sides, rear, overhead, close-ups, phone framing and several points in the animation.
 
@@ -14,7 +34,7 @@ Both saw the dark, reflective strip on exposed stone. In wide views the orange r
 
 Visual review used sampled frames at front, side, rear, overhead and close-up views, including the waterline and jewelry. Continuous playback and full-film measurements were automated. Reviewers did not visually inspect every frame.
 
-## Checks
+## Historical loop checks
 
 Run these after installing dependencies and building the scene.
 
@@ -36,6 +56,6 @@ The local 1200 × 800 Chrome test with audio ran for 16.9 seconds after startup.
 
 The local film gained a 16-second stereo AAC track at −21.3 LUFS integrated with a −2.2 dB true peak. A SHA-256 comparison verified that the original H.264 stream was unchanged when adding audio. The public page now generates every frame with WebGL and loads no movie. The earlier visual scores cover the sculpture render only.
 
-## Refined crown and outcrops
+## Earlier crown and outcrops
 
 Both resolutions have 1,693 mounted meshes in one contact group. All 14 hanging drops cleared the waves at each of the 384 sample times. Minimum clearance was 9.3 cm on the full mesh. Conservative projection checks covered 384 times on each of four browser aspect ratios, 360 additional orbit positions across five elevations, and all 288 wide frames in the 20-second cut. The two intentional detail shots comprise the remaining 192 frames. Manual zoom and detail views allow deliberate cropping.
